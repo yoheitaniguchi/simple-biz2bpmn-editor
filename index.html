@@ -9,7 +9,7 @@
   <body>
 <header>
   <h1>業務文章 BPMN 試作</h1>
-  <span class="sub">技術検証用（S2）。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。入力例は架空の業務です。</span>
+  <span class="sub">技術検証用（S3）。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。入力例は架空の業務です。</span>
 </header>
 
 <div class="grid">
@@ -92,6 +92,41 @@
     <pre id="out" class="out" hidden></pre>
   </section>
 </div>
+<section id="bench" class="panel bench-panel" aria-labelledby="h-bench" hidden>
+  <h2 id="h-bench">方式の比較（S3）</h2>
+  <p class="note">架空のサンプルを、選んだ方式と区分で決まった回数ずつ構造化し、検証・引用の照合・図の崩れを記録します。Claude の利用枠を使います（36 回でおよそ 10〜20 分）。実行の前後に、claude.ai の利用枠の画面を見て記録してください。</p>
+  <div class="row"><span class="meta">サンプル</span><span id="b-samples" class="row"></span></div>
+  <div class="row">
+    <span class="meta">方式</span>
+    <label><input type="checkbox" name="b-method" value="ir" checked /> IR 経由</label>
+    <label><input type="checkbox" name="b-method" value="xml" checked /> XML 直接（座標なし）</label>
+    <label><input type="checkbox" name="b-method" value="xml-di" /> XML 直接（座標つき）</label>
+  </div>
+  <div class="row">
+    <span class="meta">区分</span>
+    <label><input type="checkbox" name="b-tier" value="quick" checked /> 速い</label>
+    <label><input type="checkbox" name="b-tier" value="default" checked /> 標準</label>
+    <label><input type="checkbox" name="b-tier" value="complex" /> 高性能</label>
+    <label class="meta" for="b-reps">回数</label>
+    <input id="b-reps" type="number" min="1" max="10" value="3" />
+  </div>
+  <div class="row">
+    <button id="b-run" class="primary">比較を実行</button>
+    <button id="b-stop" hidden>止める</button>
+    <span id="b-progress" class="meta" role="status"></span>
+  </div>
+  <div id="b-summary" class="table-wrap"></div>
+  <div class="row">
+    <button id="b-copy">表を Markdown でコピー</button>
+    <button id="b-save">記録を JSON で保存</button>
+    <button id="b-clear">記録を消す</button>
+    <span id="b-count" class="note"></span>
+  </div>
+  <details>
+    <summary class="meta">1 回ずつの記録</summary>
+    <div id="b-runs" class="table-wrap"></div>
+  </details>
+</section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

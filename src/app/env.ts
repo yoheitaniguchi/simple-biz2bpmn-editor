@@ -5,10 +5,16 @@
 import { getDb, getSample, getUser } from "./claude";
 import { sampleStructurer, type Structurer } from "./ai";
 import { noStore, type StateStore } from "./storage";
-import { createDbStore } from "./storage-db";
-import { browserLocalStorage, createLocalStore } from "./storage-local";
+import { createDbRunLog, createDbStore } from "./storage-db";
+import { browserLocalStorage, createLocalRunLog, createLocalStore } from "./storage-local";
+import { memoryRunLog, type RunLog } from "./runlog";
 
-export type Environment = { structurer: Promise<Structurer | null>; store: Promise<StateStore> };
+export type Environment = {
+  structurer: Promise<Structurer | null>;
+  store: Promise<StateStore>;
+  /** S3：比較の実行の記録の置き場所 */
+  runLog: Promise<RunLog>;
+};
 
 async function artifactStore(): Promise<StateStore> {
   const [db, user] = await Promise.all([getDb(), getUser()]);
@@ -20,6 +26,16 @@ async function artifactStore(): Promise<StateStore> {
   }
 }
 
+async function artifactRunLog(): Promise<RunLog> {
+  const [db, user] = await Promise.all([getDb(), getUser()]);
+  if (!db || !user) return memoryRunLog("この画面では Artifact の保存領域を使えません");
+  try {
+    return (await createDbRunLog(db, user)) ?? memoryRunLog("サインインしていないため");
+  } catch {
+    return memoryRunLog("Artifact の保存領域を開けませんでした");
+  }
+}
+
 function webStore(): StateStore {
   const kv = browserLocalStorage();
   return kv ? createLocalStore(kv) : noStore("このブラウザでは localStorage を使えません");
@@ -27,7 +43,12 @@ function webStore(): StateStore {
 
 export function createEnvironment(target: string): Environment {
   if (target === "artifact") {
-    return { structurer: getSample().then((s) => (s ? sampleStructurer(s) : null)), store: artifactStore() };
+    return { structurer: getSample().then((s) => (s ? sampleStructurer(s) : null)), store: artifactStore(), runLog: artifactRunLog() };
   }
-  return { structurer: Promise.resolve(null), store: Promise.resolve(webStore()) };
+  const kv = browserLocalStorage();
+  return {
+    structurer: Promise.resolve(null),
+    store: Promise.resolve(webStore()),
+    runLog: Promise.resolve(kv ? createLocalRunLog(kv) : memoryRunLog("このブラウザでは localStorage を使えません")),
+  };
 }
