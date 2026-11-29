@@ -40,6 +40,8 @@ export function checkDiagram(ir: BusinessFlowIR, di: DiagramShapes): LayoutIssue
     if (lane && !centerInside(b, lane)) outsideLane++;
   }
   for (const f of ir.flows) if ((di.edges.get(f.id)?.length ?? 0) < 2) missing++;
+  // レーンの座標が無ければ、レーンは描かれず、はみ出しも測れない。座標なしとして数える
+  for (const a of ir.actors) if (!di.lanes.has(a.id)) missing++;
   return { overlaps, outsideLane, missing };
 }
 

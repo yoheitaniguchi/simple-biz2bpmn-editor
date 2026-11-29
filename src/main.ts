@@ -98,6 +98,7 @@ async function render(result: SavedResult, viewXml?: string): Promise<void> {
       v.get<Canvas>("canvas").zoom("fit-viewport", "auto");
       refreshMarkers();
     } catch (e) {
+      viewer?.clear();
       check.errors.push("図を描けませんでした：" + (e instanceof Error ? e.message : String(e)));
     }
   } else {
@@ -466,6 +467,8 @@ function start(): void {
         runLog: await env.runLog,
         show: async (ev, rec, sourceText) => {
           if (!ev.ir) return;
+          // 打ちかけの保存が、比較の記録の内容で走らないようにする
+          clearTimeout(timer);
           sourceBox().value = sourceText;
           updateCount();
           const label = `比較：${METHOD_JA[rec.method]}・${tierJa(rec.tierRequested)}`;

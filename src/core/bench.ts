@@ -112,7 +112,7 @@ export async function evaluate(method: Method, responseText: string, sourceText:
   if (!check.errors.length) {
     if (method === "xml-di") {
       // 座標つき：Claude が書いた座標をそのまま測り、そのまま描く
-      layoutIssues = di ? checkDiagram(ir, di) : { overlaps: 0, outsideLane: 0, missing: ir.nodes.length + ir.flows.length };
+      layoutIssues = di ? checkDiagram(ir, di) : { overlaps: 0, outsideLane: 0, missing: ir.nodes.length + ir.flows.length + ir.actors.length };
       xml = rawXml;
     } else {
       const lay = layout(ir);
@@ -240,7 +240,7 @@ export function toMarkdown(rows: SummaryRow[], records: RunRecord[]): string {
   L.push("|---|---|---|---|---|---|---|---|---|---|---|");
   for (const r of rows) {
     L.push(
-      `| ${METHOD_JA[r.method]} | ${tierJa(r.tier)} | ${r.runs} | ${r.passed}/${r.runs} | ${r.expectMet}/${r.runs} | ${r.quoteMismatch}／${r.quoteMismatchRuns} | ${r.quoteMissing} | ${r.layoutBroken}/${r.passed} | ${r.secondsAvg.toFixed(1)}／${r.secondsMax.toFixed(1)} 秒 | ${r.nodesMin}〜${r.nodesMax} | ${r.tiersApplied.join("、") || "不明"} |`,
+      `| ${METHOD_JA[r.method]} | ${tierJa(r.tier)} | ${r.runs} | ${r.passed}/${r.runs} | ${r.expectMet}/${r.runs} | ${r.quoteMismatch}／${r.quoteMismatchRuns} | ${r.quoteMissing} | ${r.layoutBroken}/${r.passed} | ${r.secondsAvg.toFixed(1)}／${r.secondsMax.toFixed(1)} 秒 | ${r.nodesMin}〜${r.nodesMax} | ${r.tiersApplied.map(tierJa).join("、") || "不明"} |`,
     );
   }
   L.push("");

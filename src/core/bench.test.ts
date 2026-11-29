@@ -97,6 +97,9 @@ describe("図の崩れの判定（core/layoutCheck）", () => {
     expect(checkDiagram(ir, di!)).toEqual({ overlaps: 1, outsideLane: 0, missing: 1 });
     const moved = await xmlToIr(xmlDi.replace(shape("pay", 120, 260), shape("pay", 700, 50)));
     expect(checkDiagram(moved.ir, moved.di!)).toEqual({ overlaps: 0, outsideLane: 1, missing: 1 });
+    // レーンの座標が無いときは、はみ出しを測れないので「座標なし」に数える
+    const noLane = await xmlToIr(xmlDi.replace(shape("acct", 0, 200, 1000, 200), ""));
+    expect(checkDiagram(noLane.ir, noLane.di!)).toEqual({ overlaps: 1, outsideLane: 0, missing: 2 });
   });
   it("アプリの配置は、例でも差し戻しのある入力でも崩れない", async () => {
     expect(checkDiagram(EXAMPLE_IR, layoutToDiagram(layout(EXAMPLE_IR)))).toEqual({ overlaps: 0, outsideLane: 0, missing: 0 });
@@ -127,7 +130,7 @@ describe("方式の比較（core/bench）", () => {
     expect(ev.record.layout).toEqual({ overlaps: 1, outsideLane: 0, missing: 1 });
     expect(ev.xml).toBe(xmlDi);
     const none = await evaluate("xml-di", xmlNoDi, LOOP.text, LOOP.expect);
-    expect(none.record.layout?.missing).toBe(7 + 7);
+    expect(none.record.layout?.missing).toBe(7 + 7 + 2);
   });
   it("期待した構造が出ないとき・読めないとき", async () => {
     const noLoop = await evaluate("xml", xmlNoDi.replace('<bpmn:sequenceFlow id="f5" sourceRef="fix" targetRef="check" />', ""), LOOP.text, LOOP.expect);
@@ -156,6 +159,7 @@ describe("方式の比較（core/bench）", () => {
     expect(md).toContain("| IR 経由 | 速い | 2 | 1/2 | 1/2 | 2／1 |");
     expect(md).toContain("| XML 直接（座標つき） | 標準 | 1 | 1/1 |");
     expect(md).toContain("記録 4 件");
+    expect(md).toContain("| 速い |\n");
   });
 });
 

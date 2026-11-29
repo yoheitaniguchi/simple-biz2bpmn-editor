@@ -30,3 +30,4 @@
 - 利用枠の残りはアプリから読めない。V-6 は洋平さんの目視の記録になる
 - `[hidden]` が `.panel` の `display: flex` に負けていたので、styles.css の先頭で `display: none !important` にした
 - S1 のレビューから回した課題（ラベルの重なり、レーン ID の衝突など）は、S3 では扱っていない（`docs/handovers/archive/claude-s1-artifact-publish.md`）
+- PR #11 のレビュー（Gemini、2026-11-29）で直したもの：XML の指示文で「説明」と根拠の引用（documentation）がぶつかりうる書き方を直した（まだ本番の実行前なので、版は xml-1 のまま）。座標つきでレーンの座標が無いときを「座標なし」に数える。Markdown の「答えたモデル」を日本語に。記録の図を出すときに打ちかけの保存を止める。図を描けなかったときに前の図を消す
