@@ -4,7 +4,8 @@
 
 ## 前提
 
-- 公開先：「業務文章 BPMN 試作」 https://claude.ai/artifact/Q51sf9mrkn7Qot2Ua48Ugt （発注者だけが開ける）
+- 公開先：Artifact「業務文章 BPMN 試作」。URL は公開リポジトリには書かない（K-10：利用は発注者本人のみ）。発注者と Claude のプロジェクトの記録で管理する
+- Artifact の共有設定は、発注者が Artifact の共有メニューで決める。K-10 のとおり、本人だけが開ける設定にしておく
 - 公開できるのは、Artifact の公開機能を持つ **Claude のセッション**（Claude Code のクラウドのセッション、または手元の Claude Code）です。GitHub Actions など Claude 以外から公開する手段があるかは不明です（Issue #1 の K-2 の 5）
 - Node.js 22
 

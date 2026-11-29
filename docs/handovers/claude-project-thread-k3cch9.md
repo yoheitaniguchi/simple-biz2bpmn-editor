@@ -9,7 +9,7 @@
 - [x] 画面にコミット番号を出す
 - [x] CI 4 件と PR プレビュー（taskmanagement_tool_poc を踏襲）
 - [x] AGENTS.md、CLAUDE.md、README、公開の手順（`docs/artifact-publish.md`）
-- [ ] きれいな clone から Artifact を同じ URL で更新（PR 本文に結果を書く）
+- [x] きれいな clone（3bd0dda）から Artifact を同じ URL で更新した（2026-11-29、版 3）
 - [ ] 発注者による claude.ai 上での確認（「構造化する」まで）
 - [ ] GitHub 側の設定（発注者の作業）：main のルールセットの必須チェック 4 件、GitHub Pages を gh-pages ブランチから配信
 
