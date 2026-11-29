@@ -40,3 +40,21 @@ export const EXAMPLE_IR: BusinessFlowIR = {
     { nodeId: "notify", kind: "ambiguous", detail: "完了連絡の手段が書かれていない。", question: "顧客への完了連絡は、メールや電話など何で行いますか。", sourceQuote: "営業担当が顧客へ完了連絡をする" }
   ]
 };
+
+// S4（V-8）：上の例に、外部の相手とのやり取りを手で足したもの。3 案の描き比べに使う
+export const EXAMPLE_EXT_IR: BusinessFlowIR = {
+  ...EXAMPLE_IR,
+  externals: [
+    { id: "customer", name: "顧客" },
+    { id: "carrier", name: "配送業者" },
+    { id: "supplier", name: "仕入先" },
+  ],
+  contacts: [
+    { nodeId: "start", externalId: "customer", direction: "receive", label: "注文", sourceQuote: "顧客から注文が届く" },
+    { nodeId: "purchase", externalId: "supplier", direction: "send", label: "発注", sourceQuote: "仕入先へ発注し" },
+    { nodeId: "wait", externalId: "supplier", direction: "receive", label: "入荷", sourceQuote: "入荷後に" },
+    { nodeId: "handover", externalId: "carrier", direction: "send", label: "商品の引き渡し", sourceQuote: "配送業者へ引き渡す" },
+    { nodeId: "notify", externalId: "carrier", direction: "receive", label: "配送完了", sourceQuote: "配送が完了したら" },
+    { nodeId: "notify", externalId: "customer", direction: "send", label: "完了連絡", sourceQuote: "顧客へ完了連絡をする" },
+  ],
+};

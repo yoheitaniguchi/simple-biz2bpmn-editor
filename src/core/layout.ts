@@ -21,15 +21,20 @@ export type Layout = {
 };
 
 const SIZE: Record<string, [number, number]> = { task: [110, 72], start: [36, 36], end: [36, 36], xorGateway: [50, 50] };
-const COLW = 160;
-const ROWH = 112;
+export const COLW = 160;
+export const ROWH = 112;
 const POOL_X = 20;
 const POOL_Y = 20;
 const POOL_HEAD = 30;
 const LANE_HEAD = 30;
 const PAD_X = 30;
 
-export function layout(ir: BusinessFlowIR): Layout {
+export type LayoutOptions = {
+  /** S4：要素の上に空ける高さ（ノード id → px）。注記を置く場所にする。同じレーンの行はすべて同じだけ空ける */
+  spaceAbove?: Map<string, number>;
+};
+
+export function layout(ir: BusinessFlowIR, opts: LayoutOptions = {}): Layout {
   const ids = ir.nodes.map((n) => n.id);
   const kindOf = new Map(ir.nodes.map((n) => [n.id, n.kind]));
   const out = new Map<string, FlowEdge[]>(ids.map((id) => [id, []]));
@@ -126,8 +131,13 @@ export function layout(ir: BusinessFlowIR): Layout {
   const contentX = POOL_X + POOL_HEAD + LANE_HEAD + PAD_X;
   const width = POOL_HEAD + LANE_HEAD + PAD_X * 2 + (maxRank + 1) * COLW;
   let y = POOL_Y;
+  const pad = new Map(laneList.map((l) => [l.id, 0]));
+  for (const [id, h] of opts.spaceAbove ?? []) {
+    const l = lane.get(id);
+    if (l !== undefined) pad.set(l, Math.max(pad.get(l)!, Math.ceil(h)));
+  }
   const lanes: LaneBox[] = laneList.map((l) => {
-    const h = laneRows.get(l.id)! * ROWH + 16;
+    const h = laneRows.get(l.id)! * (ROWH + pad.get(l.id)!) + 16;
     const box = { id: l.id, name: l.name, x: POOL_X + POOL_HEAD, y, w: width - POOL_HEAD, h };
     y += h;
     return box;
@@ -139,7 +149,8 @@ export function layout(ir: BusinessFlowIR): Layout {
     const [w, h] = SIZE[n.kind] ?? SIZE.task;
     const L = laneById.get(lane.get(n.id)!)!;
     const cx = contentX + rank.get(n.id)! * COLW + COLW / 2;
-    const cy = L.y + 8 + row.get(n.id)! * ROWH + ROWH / 2;
+    const p = pad.get(L.id)!;
+    const cy = L.y + 8 + row.get(n.id)! * (ROWH + p) + p + ROWH / 2;
     shapes.set(n.id, { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h, cx: Math.round(cx), cy: Math.round(cy), lane: L.id });
   }
 

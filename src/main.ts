@@ -18,6 +18,7 @@ import { getDownloads, isSampleError, type ModelTier } from "./app/claude";
 import { createEnvironment } from "./app/env";
 import { serialWriter, type StateStore } from "./app/storage";
 import { setupBench } from "./benchView";
+import { setupExternals } from "./externalsView";
 import { tierJa } from "./core/bench";
 type Canvas = { zoom(v: string, c?: string): void; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
 type ElementRegistry = { get(id: string): unknown };
@@ -460,6 +461,7 @@ function start(): void {
     })();
   });
   void env.structurer.then(async (s) => {
+    setupExternals({ structurer: s, getSource: () => sourceBox().value, getTier: () => $<HTMLSelectElement>("tier").value as ModelTier, describeError });
     if (s) {
       // S3：方式の比較は、Claude を呼べるとき（Artifact 版）だけ出す
       setupBench({

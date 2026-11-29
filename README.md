@@ -20,7 +20,7 @@
 - 要件資料：`docs/要件定義-BPMN化アプリ_要件資料.md`
 - Artifact への公開の手順：`docs/artifact-publish.md`
 - 構造化の指示文：`docs/prompt/`
-- 設計：`docs/design/`（S2：保存と AI の差し替え口、S3：方式の比較）
+- 設計：`docs/design/`（S2：保存と AI の差し替え口、S3：方式の比較、S4：外部の相手の表し方）
 - AI 向けのルール：`AGENTS.md`、`CLAUDE.md`
 
 ## ライセンスについての注意

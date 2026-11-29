@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import { BpmnModdle } from "bpmn-moddle";
+import { EXAMPLE_EXT_IR, EXAMPLE_IR, SAMPLE_TEXT } from "./example";
+import { normalizeIr } from "./normalize";
+import { layout } from "./layout";
+import { toBpmnXml } from "./bpmnXml";
+import { checkExternals, contactText, EXTERNAL_STYLES, layoutWithExternals, type Box } from "./externals";
+import { buildExternalsPrompt, buildPrompt } from "./prompt";
+import { xmlToIr } from "./xmlImport";
+import type { BusinessFlowIR } from "./ir";
+
+const clone = (): BusinessFlowIR => structuredClone(EXAMPLE_EXT_IR);
+const draw = (ir: BusinessFlowIR, style: (typeof EXTERNAL_STYLES)[number]) => {
+  const chk = checkExternals(ir, SAMPLE_TEXT);
+  const { lay, ext } = layoutWithExternals(ir, style, chk);
+  return { chk, lay, ext, xml: toBpmnXml(ir, lay, ext).xml };
+};
+const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+type Moddle = { rootElements: { $type: string; id: string; participants?: { id: string; processRef?: unknown }[]; messageFlows?: { sourceRef: { id: string }; targetRef: { id: string } }[]; flowElements?: { $type: string }[]; artifacts?: { $type: string }[]; laneSets?: { lanes: { name: string }[] }[] }[] };
+const parse = async (xml: string) => {
+  const r = (await new BpmnModdle().fromXML(xml)) as unknown as { rootElement: Moddle; warnings: unknown[] };
+  return r;
+};
+
+describe("外部の相手（S4）：IR と検証", () => {
+  it("normalizeIr は、応答に無ければ externals と contacts を付けない（v1 の結果の形のまま）", () => {
+    const ir = normalizeIr({ nodes: [] });
+    expect("externals" in ir).toBe(false);
+    expect("contacts" in ir).toBe(false);
+  });
+  it("normalizeIr は externals と contacts を揃える", () => {
+    const ir = normalizeIr({ externals: [{ id: "c", name: "顧客" }, 1], contacts: [{ nodeId: "a", externalId: "c", direction: "send" }] });
+    expect(ir.externals).toEqual([{ id: "c", name: "顧客" }]);
+    expect(ir.contacts).toEqual([{ nodeId: "a", externalId: "c", direction: "send", label: "", sourceQuote: "" }]);
+  });
+  it("手で作った例は警告なしで、やり取りがすべて描ける", () => {
+    const chk = checkExternals(EXAMPLE_EXT_IR, SAMPLE_TEXT);
+    expect(chk.warnings).toEqual([]);
+    expect(chk.contacts).toHaveLength(6);
+  });
+  it("参照切れ・向きの誤り・引用の不一致・担当との重なり・やり取りのない相手を警告し、描けないやり取りは外す", () => {
+    const ir = clone();
+    ir.externals!.push({ id: "sales", name: "営業担当" }, { id: "bank", name: "銀行" });
+    ir.contacts!.push(
+      { nodeId: "nope", externalId: "customer", direction: "send", label: "a", sourceQuote: "" },
+      { nodeId: "notify", externalId: "nope", direction: "send", label: "b", sourceQuote: "" },
+      { nodeId: "notify", externalId: "customer", direction: "both", label: "c", sourceQuote: "" },
+      { nodeId: "notify", externalId: "customer", direction: "send", label: "d", sourceQuote: "原文にない言葉" },
+    );
+    const chk = checkExternals(ir, SAMPLE_TEXT);
+    expect(chk.contacts).toHaveLength(7);
+    const w = chk.warnings.join("\n");
+    for (const t of ["担当の id と同じ", "「営業担当」が担当と外部の相手の両方", "要素「nope」がありません", "相手「nope」", "向き「both」", "原文に見つかりません", "「銀行」とのやり取りがありません"]) expect(w).toContain(t);
+  });
+  it("やり取りの文は、向きで「へ」と「から」を使い分ける", () => {
+    const [recv, send] = EXAMPLE_EXT_IR.contacts!;
+    expect(contactText(recv, EXAMPLE_EXT_IR.externals!)).toBe("顧客から：注文");
+    expect(contactText(send, EXAMPLE_EXT_IR.externals!)).toBe("仕入先へ：発注");
+  });
+});
+
+describe("外部の相手（S4）：3 案の XML と配置", () => {
+  it.each(EXTERNAL_STYLES)("%s：bpmn-moddle が警告なしで読め、社内の流れは変わらない", async (style) => {
+    const { xml } = draw(EXAMPLE_EXT_IR, style);
+    const r = await parse(xml);
+    expect(r.warnings).toEqual([]);
+    const back = await xmlToIr(xml);
+    const base = await xmlToIr(toBpmnXml(EXAMPLE_IR, layout(EXAMPLE_IR)).xml);
+    // ②は相手のタスクとレーンが増えるので、社内の要素とフローだけを比べる
+    const inner = (ids: string[]) => ids.filter((id) => !id.startsWith("Ext_"));
+    expect(inner(back.ir.nodes.map((n) => n.id))).toEqual(base.ir.nodes.map((n) => n.id));
+    expect(back.ir.flows).toEqual(base.ir.flows);
+  });
+
+  it("①：要素ごとに注記を 1 つ付け、注記は要素のすぐ上で、ほかの要素や注記と重ならない", () => {
+    const { lay, ext } = draw(EXAMPLE_EXT_IR, "note");
+    if (ext.style !== "note") throw new Error();
+    expect(ext.notes).toHaveLength(5); // 完了連絡には 2 件のやり取りをまとめる
+    expect(ext.notes.find((n) => n.nodeId === "notify")!.text).toBe("配送業者から：配送完了\n顧客へ：完了連絡");
+    const shapes = [...lay.shapes.values()];
+    for (const n of ext.notes) {
+      const s = lay.shapes.get(n.nodeId)!;
+      expect(n.box.y + n.box.h).toBeLessThanOrEqual(s.y);
+      for (const o of shapes) expect(overlap(n.box, o)).toBe(false);
+      for (const m of ext.notes) if (m !== n) expect(overlap(n.box, m.box)).toBe(false);
+      // 注記はその要素のレーンの中に収まる
+      const lane = lay.lanes.find((l) => l.id === s.lane)!;
+      expect(n.box.y).toBeGreaterThanOrEqual(lane.y);
+    }
+  });
+
+  it("②：相手ごとのレーンを同じプールの下に足し、相手のタスクは流れにつながない", async () => {
+    const { lay, ext, xml } = draw(EXAMPLE_EXT_IR, "lane");
+    if (ext.style !== "lane") throw new Error();
+    expect(ext.lanes.map((l) => l.external.name)).toEqual(["顧客", "配送業者", "仕入先"]);
+    const last = ext.lanes[ext.lanes.length - 1].box;
+    expect(lay.pool.y + lay.pool.h).toBe(last.y + last.h);
+    const tasks = ext.lanes.flatMap((l) => l.tasks);
+    expect(tasks).toHaveLength(6);
+    for (const l of ext.lanes) for (const t of l.tasks) {
+      expect(t.box.y).toBeGreaterThanOrEqual(l.box.y);
+      expect(t.box.y + t.box.h).toBeLessThanOrEqual(l.box.y + l.box.h);
+      for (const o of [...lay.shapes.values(), ...tasks.map((x) => x.box)]) if (o !== t.box) expect(overlap(t.box, o)).toBe(false);
+    }
+    const root = (await parse(xml)).rootElement;
+    const proc = root.rootElements.find((e) => e.$type === "bpmn:Process")!;
+    expect(proc.laneSets![0].lanes.map((l) => l.name)).toEqual(["営業担当", "倉庫担当", "顧客（外部）", "配送業者（外部）", "仕入先（外部）"]);
+    expect(proc.artifacts!.filter((a) => a.$type === "bpmn:Association")).toHaveLength(6);
+  });
+
+  it("③：相手ごとに中身のないプールを作り、向きどおりにメッセージフローで結ぶ。プールどうし・社内のプールと重ならない", async () => {
+    const { lay, ext, xml } = draw(EXAMPLE_EXT_IR, "pool");
+    if (ext.style !== "pool") throw new Error();
+    const boxes = [lay.pool, ...ext.pools.map((p) => p.box)];
+    for (const a of boxes) for (const b of boxes) if (a !== b) expect(overlap(a, b)).toBe(false);
+    // 社内の上のレーンとやり取りする顧客と仕入先は上、倉庫担当とも関わる配送業者は下
+    const pos = Object.fromEntries(ext.pools.map((p) => [p.external.name, p.box.y < lay.pool.y ? "上" : "下"]));
+    expect(pos).toEqual({ 顧客: "上", 配送業者: "下", 仕入先: "上" });
+    const root = (await parse(xml)).rootElement;
+    const collab = root.rootElements.find((e) => e.$type === "bpmn:Collaboration")!;
+    expect(collab.participants!.filter((p) => !p.processRef)).toHaveLength(3);
+    const msgs = collab.messageFlows!;
+    expect(msgs).toHaveLength(6);
+    // 受け取り（receive）は相手のプールから社内の要素へ、送り（send）は社内の要素から相手へ
+    expect(msgs[0].sourceRef.id).toMatch(/^Participant_ext_/);
+    expect(msgs[0].targetRef.id).toBe("Node_start");
+    expect(msgs[1].sourceRef.id).toBe("Node_purchase");
+  });
+
+  it("③：線はやり取りする要素の辺から相手のプールの辺までで、途中で別の要素を横切らない", () => {
+    const { lay, ext } = draw(EXAMPLE_EXT_IR, "pool");
+    if (ext.style !== "pool") throw new Error();
+    for (const m of ext.links) {
+      const s = lay.shapes.get(m.contact.nodeId)!;
+      const q = ext.pools.find((p) => p.external.id === m.contact.externalId)!.box;
+      const pts = m.contact.direction === "send" ? m.points : [...m.points].reverse();
+      const [a, z] = [pts[0], pts[pts.length - 1]];
+      expect([s.y, s.y + s.h]).toContain(a[1]);
+      expect([q.y, q.y + q.h]).toContain(z[1]);
+      for (let i = 1; i < pts.length; i++) {
+        const [p0, p1] = [pts[i - 1], pts[i]];
+        const seg: Box = { x: Math.min(p0[0], p1[0]), y: Math.min(p0[1], p1[1]), w: Math.abs(p1[0] - p0[0]) + 1, h: Math.abs(p1[1] - p0[1]) + 1 };
+        for (const [id, o] of lay.shapes) if (id !== m.contact.nodeId) expect(overlap(seg, o), `${m.contact.label} が ${id} を横切る`).toBe(false);
+      }
+    }
+  });
+
+  it("やり取りが無い IR でも 3 案とも描ける（外部の相手なし）", async () => {
+    for (const s of EXTERNAL_STYLES) expect((await parse(draw(EXAMPLE_IR, s).xml)).warnings).toEqual([]);
+  });
+
+  it("同じ IR からは同じ XML になる", () => {
+    for (const s of EXTERNAL_STYLES) expect(draw(clone(), s).xml).toBe(draw(clone(), s).xml);
+  });
+});
+
+describe("外部の相手（S4）：試行の指示文", () => {
+  it("v1 との違いは約束 6 と形式の 2 項目だけで、原文が入る", () => {
+    const p = buildExternalsPrompt("原文テキスト$&");
+    expect(p).toContain("原文テキスト$&");
+    expect(p).toContain("externals に入れる");
+    expect(p).toContain("contacts: {");
+    const v1 = buildPrompt("x").split("\n");
+    const ext = buildExternalsPrompt("x").split("\n");
+    const diff = ext.filter((l) => !v1.includes(l));
+    expect(diff).toHaveLength(3);
+  });
+});
