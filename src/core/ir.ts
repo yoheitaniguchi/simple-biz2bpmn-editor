@@ -27,10 +27,28 @@ export type Uncertainty = {
   sourceQuote: string;
 };
 
+/** S4（V-8）：社内の担当ではない相手（顧客・配送業者・仕入先など） */
+export type External = { id: string; name: string };
+
+export const CONTACT_DIRECTIONS = ["send", "receive"] as const;
+
+/** S4（V-8）：ノードと外部の相手とのやり取り。send＝こちらから相手へ、receive＝相手からこちらへ */
+export type Contact = {
+  nodeId: string;
+  externalId: string;
+  direction: string; // 検証前は任意の文字列。検証で CONTACT_DIRECTIONS のどれかであることを確かめる
+  label: string;
+  sourceQuote: string;
+};
+
 export type BusinessFlowIR = {
   title: string;
   actors: Actor[];
   nodes: FlowNode[];
   flows: FlowEdge[];
   uncertainties: Uncertainty[];
+  /** S4 の試行の項目。指示文 v1 の応答には無い */
+  externals?: External[];
+  /** S4 の試行の項目。指示文 v1 の応答には無い */
+  contacts?: Contact[];
 };

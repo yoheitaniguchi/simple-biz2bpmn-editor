@@ -1,6 +1,7 @@
 // 構造化の指示文。正は docs/prompt/ にあり、ビルドのときに取り込む（要件資料 K-11）。
 import template from "../../docs/prompt/structuring-v1.md?raw";
 import xmlTemplate from "../../docs/prompt/structuring-xml-v1.md?raw";
+import extTemplate from "../../docs/prompt/structuring-ext-v1.md?raw";
 
 export const PROMPT_VERSION = "1";
 /** XML 直接生成（S3 の比較用）の指示文の版 */
@@ -27,3 +28,7 @@ export function buildPrompt(sourceText: string, method: Method = "ir"): string {
 }
 
 export const promptVersionOf = (method: Method): string => (method === "ir" ? PROMPT_VERSION : `${XML_PROMPT_VERSION}${method === "xml-di" ? "-di" : ""}`);
+
+/** S4 の試行：外部の相手とやり取りも取り出す指示文の版 */
+export const EXT_PROMPT_VERSION = "ext-1";
+export const buildExternalsPrompt = (sourceText: string): string => fill(extTemplate, sourceText);

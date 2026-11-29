@@ -10,7 +10,7 @@ const recs = (v: unknown): Rec[] => (Array.isArray(v) ? v.filter(isRec) : []);
 
 export function normalizeIr(raw: unknown): BusinessFlowIR {
   const r: Rec = isRec(raw) ? raw : {};
-  return {
+  const ir: BusinessFlowIR = {
     title: str(r.title) || "業務フロー",
     actors: recs(r.actors).map((a) => ({ id: str(a.id), name: str(a.name) })),
     nodes: recs(r.nodes).map((n) => ({
@@ -32,4 +32,16 @@ export function normalizeIr(raw: unknown): BusinessFlowIR {
       sourceQuote: str(u.sourceQuote),
     })),
   };
+  // S4 の試行の項目。応答に無ければ付けない（指示文 v1 の結果と同じ形のままにする）
+  if (Array.isArray(r.externals)) ir.externals = recs(r.externals).map((e) => ({ id: str(e.id), name: str(e.name) }));
+  if (Array.isArray(r.contacts)) {
+    ir.contacts = recs(r.contacts).map((c) => ({
+      nodeId: str(c.nodeId),
+      externalId: str(c.externalId),
+      direction: str(c.direction),
+      label: str(c.label),
+      sourceQuote: str(c.sourceQuote),
+    }));
+  }
+  return ir;
 }

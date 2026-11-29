@@ -9,7 +9,7 @@
   <body>
 <header>
   <h1>業務文章 BPMN 試作</h1>
-  <span class="sub">技術検証用（S3）。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。入力例は架空の業務です。</span>
+  <span class="sub">技術検証用（S4）。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。入力例は架空の業務です。</span>
 </header>
 
 <div class="grid">
@@ -92,6 +92,37 @@
     <pre id="out" class="out" hidden></pre>
   </section>
 </div>
+<section id="ext" class="panel ext-panel" aria-labelledby="h-ext">
+  <h2 id="h-ext">外部の相手の表し方（S4）</h2>
+  <p class="note">顧客・配送業者・仕入先など、社内の担当ではない相手とのやり取りを、3 つの描き方で並べます。社内の流れ（担当のレーンと矢印）はどの案でも同じです。Claude で取り出すときは、上の「業務の文章」と「モデル」を使い、外部の相手も取り出す試行の指示文（ext-1）で 1 回構造化します。上の図と保存には反映しません。</p>
+  <div class="row">
+    <button id="x-example">例で描き比べる</button>
+    <button id="x-run" class="primary" hidden>文章から Claude で取り出して描き比べる</button>
+    <button id="x-stop" hidden>止める</button>
+    <label class="meta"><input id="x-wide" type="checkbox" /> 縦に大きく並べる</label>
+  </div>
+  <div id="x-status" class="status" role="status"></div>
+  <div id="x-list" class="ext-list"></div>
+  <div id="x-warn"></div>
+  <div id="x-grid" class="ext-grid">
+    <figure class="ext-col">
+      <figcaption><div class="row" style="justify-content: space-between"><b>① 注記</b><button id="x-fit-note">全体を表示</button></div><span class="note">要素に注記を添える。BPMN の約束のまま描けて、作るのも一番簡単。ただし相手とやり取りの向きは文字で読むだけで、線にはならない。</span></figcaption>
+      <div id="x-c-note" class="ext-canvas"></div>
+    </figure>
+    <figure class="ext-col">
+      <figcaption><div class="row" style="justify-content: space-between"><b>② 相手のレーン</b><button id="x-fit-lane">全体を表示</button></div><span class="note">同じプールに相手の帯を足し、相手側の受け渡しを点線で結ぶ。誰とやり取りするかを目で追える。ただし相手が社内の担当と同じ形になり、相手のタスクは流れにつながらない（BPMN の約束から外れる）。</span></figcaption>
+      <div id="x-c-lane" class="ext-canvas"></div>
+    </figure>
+    <figure class="ext-col">
+      <figcaption><div class="row" style="justify-content: space-between"><b>③ 別プール＋メッセージフロー</b><button id="x-fit-pool">全体を表示</button></div><span class="note">相手ごとに中身のないプールを置き、メッセージフロー（白丸から始まる点線の矢印）で結ぶ。BPMN の本来の書き方で、向きも分かる。配置と XML の生成を足す必要がある（この版で試作）。</span></figcaption>
+      <div id="x-c-pool" class="ext-canvas"></div>
+    </figure>
+  </div>
+  <details>
+    <summary class="meta">描いている外部の相手とやり取り（JSON）</summary>
+    <pre id="x-json" class="out">まだありません。</pre>
+  </details>
+</section>
 <section id="bench" class="panel bench-panel" aria-labelledby="h-bench" hidden>
   <h2 id="h-bench">方式の比較（S3）</h2>
   <p class="note">架空のサンプルを、選んだ方式と区分で決まった回数ずつ構造化し、検証・引用の照合・図の崩れを記録します。Claude の利用枠を使います（36 回でおよそ 10〜20 分）。実行の前後に、claude.ai の利用枠の画面を見て記録してください。</p>

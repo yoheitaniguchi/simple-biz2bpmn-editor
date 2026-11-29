@@ -107,3 +107,17 @@ table.bench { border-collapse: collapse; font-size: 12px; width: 100%; }
 table.bench th, table.bench td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; white-space: nowrap; }
 table.bench th { color: var(--muted); font-weight: 600; }
 table.bench tr.warn td { background: var(--warn-soft); }
+
+/* S4：外部の相手の表し方 */
+.ext-panel { margin-top: 12px; }
+.ext-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ext-grid.stack { grid-template-columns: minmax(0, 1fr); }
+.ext-grid.stack .ext-canvas { height: 520px; }
+@media (max-width: 1100px) { .ext-grid { grid-template-columns: minmax(0, 1fr); } }
+.ext-col { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ext-col figcaption { display: flex; flex-direction: column; gap: 4px; }
+@media (min-width: 1101px) { .ext-grid:not(.stack) .ext-col figcaption { min-height: 7.5em; } }
+.ext-canvas { height: 380px; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.ext-list p { margin: 0; font-size: 13px; }
+ul.list.warns li { color: var(--warn); font-size: 13px; }
+ul.list.errs li { color: var(--bad); font-size: 13px; }
