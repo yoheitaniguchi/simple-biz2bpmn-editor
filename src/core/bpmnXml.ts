@@ -41,6 +41,7 @@ export function toBpmnXml(ir: BusinessFlowIR, lay: Layout, ext?: ExternalLayout)
   const X = xmlIds(ir);
   const L: string[] = [];
   const node = (id: string): string => X.get(`n:${id}`)!;
+  const msgEvents = new Set(ext?.style === "pool" ? ext.links.map((m) => m.contact.nodeId).filter((id) => ["start", "end"].includes(ir.nodes.find((n) => n.id === id)?.kind ?? "")) : []);
   L.push('<?xml version="1.0" encoding="UTF-8"?>');
   L.push(
     '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">',
@@ -78,6 +79,8 @@ export function toBpmnXml(ir: BusinessFlowIR, lay: Layout, ext?: ExternalLayout)
     if (n.description) L.push(`      <bpmn:documentation>${escapeXml(n.description)}</bpmn:documentation>`);
     for (const f of ir.flows) if (f.to === n.id) L.push(`      <bpmn:incoming>${X.get(`f:${f.id}`)}</bpmn:incoming>`);
     for (const f of ir.flows) if (f.from === n.id) L.push(`      <bpmn:outgoing>${X.get(`f:${f.id}`)}</bpmn:outgoing>`);
+    // 外部の相手から受け取って始まる・外部の相手へ送って終わるイベントは、メッセージイベントにする（封筒の印。Issue #18）。BPMN の並びでは incoming・outgoing の後
+    if (msgEvents.has(n.id)) L.push(`      <bpmn:messageEventDefinition id="${X.get(`n:${n.id}`)}_msg" />`);
     L.push(`    </bpmn:${tag}>`);
   }
   for (const f of ir.flows) {
@@ -149,20 +152,7 @@ export function toBpmnXml(ir: BusinessFlowIR, lay: Layout, ext?: ExternalLayout)
       L.push(`      <bpmndi:BPMNShape id="Participant_ext_${i + 1}_di" bpmnElement="Participant_ext_${i + 1}" isHorizontal="true">${bounds(b.x, b.y, b.w, b.h)}</bpmndi:BPMNShape>`);
     });
     ext.links.forEach((m, i) => {
-      // 名前は一番長い区間の中ほどに置く（受け取りの線は向きが逆なので、末尾の区間が要素のすぐそばの短い区間になりうる）
-      let [a, c] = [m.points[0], m.points[1]];
-      for (let j = 1; j < m.points.length; j++) {
-        const [p0, p1] = [m.points[j - 1], m.points[j]];
-        if (Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1]) > Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1])) [a, c] = [p0, p1];
-      }
-      // 同じ要素の線が並ぶときは、名前を縦にずらして重ねない
-      const nth = ext.links.slice(0, i).filter((o) => o.contact.nodeId === m.contact.nodeId).length;
-      // 横の区間なら、要素から離れる側（要素より上の線なら上、下の線なら下）に置く
-      const [lx, ly] =
-        a[1] === c[1]
-          ? [Math.round((a[0] + c[0]) / 2) - 35, a[1] < lay.shapes.get(m.contact.nodeId)!.cy ? a[1] - 20 : a[1] + 4]
-          : [Math.round((a[0] + c[0]) / 2) + 6, Math.round((a[1] + c[1]) / 2) - 8 + (nth % 2 ? 1 : -1) * Math.ceil(nth / 2) * 18];
-      const label = m.contact.label ? `<bpmndi:BPMNLabel>${bounds(lx, ly, 70, 16)}</bpmndi:BPMNLabel>` : "";
+      const label = m.label ? `<bpmndi:BPMNLabel>${bounds(m.label.x, m.label.y, m.label.w, m.label.h)}</bpmndi:BPMNLabel>` : "";
       L.push(`      <bpmndi:BPMNEdge id="Msg_${i + 1}_di" bpmnElement="Msg_${i + 1}">${waypoints(m.points)}${label}</bpmndi:BPMNEdge>`);
     });
   }

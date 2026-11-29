@@ -100,7 +100,8 @@ export type NoteItem = { nodeId: string; text: string; box: Box };
 export type ExtLaneTask = { contact: Contact; name: string; box: Box; cx: number };
 export type ExtLane = { external: External; box: Box; tasks: ExtLaneTask[] };
 export type ExtPool = { external: External; box: Box };
-export type ExtLink = { contact: Contact; points: Point[] };
+/** label はメッセージフローの名前の位置（③だけ。名前が無ければ無し） */
+export type ExtLink = { contact: Contact; points: Point[]; label?: Box };
 
 /** 案ごとの、描き足す部分の配置 */
 export type ExternalLayout =
@@ -226,7 +227,117 @@ export function layoutWithExternals(ir: BusinessFlowIR, style: ExternalStyle, ch
     const pts = route(s, s.cx, up ? q.box.y + q.box.h : q.box.y, obstacles, q.box, k);
     links.push({ contact: c, points: c.direction === "send" ? pts : [...pts].reverse() });
   }
+  placeLabels(links, lay, pools);
   return { lay, ext: { style, pools, links } };
+}
+
+const LABEL_CHAR = 12; // 名前 1 字のおよその幅（bpmn-js の 11px の文字）
+const LABEL_MAX_W = 90; // bpmn-js が名前を折り返す幅の目安
+const LABEL_LINE = 14;
+const boxHit = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** 名前の箱のおよその大きさ。長い名前は折り返して 2 行以上になる */
+export function labelSize(text: string): { w: number; h: number } {
+  const w = Math.min(LABEL_MAX_W, text.length * LABEL_CHAR + 4);
+  const lines = Math.max(1, Math.ceil((text.length * LABEL_CHAR) / LABEL_MAX_W));
+  return { w, h: lines * LABEL_LINE + 2 };
+}
+
+/**
+ * メッセージフローの名前を置く。一番長い区間の中ほどを基準に、要素・プール・ほかの線・先に置いた名前と重ならない位置を探す。
+ * 縦の区間なら線の右、だめなら左。それでもだめなら線に沿って少しずつずらす（見つからなければ基準の位置）。
+ * 横の区間なら、要素から離れる側（要素より上の線なら上、下の線なら下）に置く
+ */
+function placeLabels(links: ExtLink[], lay: Layout, pools: ExtPool[]): void {
+  const blocks: Box[] = [...lay.shapes.values(), ...pools.map((p) => p.box)];
+  // ほかの線の縦の区間（名前がほかの線にかぶらないように）
+  const segs = links.map((m) =>
+    m.points.slice(1).flatMap((p1, j) => {
+      const p0 = m.points[j];
+      return p0[0] === p1[0] ? [{ x: p0[0] - 1, y: Math.min(p0[1], p1[1]), w: 2, h: Math.abs(p1[1] - p0[1]) }] : [];
+    }),
+  );
+  const placed: Box[] = [];
+  links.forEach((m, i) => {
+    if (!m.contact.label) return;
+    let [a, c] = [m.points[0], m.points[1]];
+    for (let j = 1; j < m.points.length; j++) {
+      const [p0, p1] = [m.points[j - 1], m.points[j]];
+      if (Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1]) > Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1])) [a, c] = [p0, p1];
+    }
+    const { w, h } = labelSize(m.contact.label);
+    const s = lay.shapes.get(m.contact.nodeId)!;
+    const horizontal = a[1] === c[1];
+    const mx = Math.round((a[0] + c[0]) / 2);
+    const my = Math.round((a[1] + c[1]) / 2);
+    const others = segs.filter((_, k) => k !== i).flat();
+    // 並んで走るほかの線（近くの縦の区間）の外側も候補にする
+    const near = horizontal ? [] : others.filter((x) => Math.abs(x.x + 1 - mx) <= 40 && x.y < Math.max(a[1], c[1]) && x.y + x.h > Math.min(a[1], c[1]));
+    const right = Math.max(mx, ...near.map((x) => x.x + 1));
+    const left = Math.min(mx, ...near.map((x) => x.x + 1));
+    const starts: Box[] = horizontal
+      ? [{ x: mx - w / 2, y: a[1] < s.cy ? a[1] - h - 4 : a[1] + 4, w, h }]
+      : [
+          { x: mx + 6, y: my - h / 2, w, h },
+          { x: mx - 6 - w, y: my - h / 2, w, h },
+          { x: right + 6, y: my - h / 2, w, h },
+          { x: left - 6 - w, y: my - h / 2, w, h },
+        ];
+    const span = horizontal ? Math.abs(c[0] - a[0]) : Math.abs(c[1] - a[1]);
+    const free = (b: Box): boolean => !blocks.some((x) => boxHit(b, x)) && !placed.some((x) => boxHit(b, x)) && !others.some((x) => boxHit(b, x));
+    let best = starts[0];
+    search: for (let t = 0; t < 12; t++) {
+      // 0, +1, -1, +2, -2 … 段ずつ、線に沿ってずらす。区間の外には出さない
+      const d = (t % 2 ? 1 : -1) * Math.ceil(t / 2) * (horizontal ? 24 : h + 2);
+      if (Math.abs(d) > span / 2) continue;
+      for (const st of starts) {
+        const cand = horizontal ? { ...st, x: st.x + d } : { ...st, y: st.y + d };
+        if (free(cand)) {
+          best = cand;
+          break search;
+        }
+      }
+    }
+    m.label = { x: Math.round(best.x), y: Math.round(best.y), w: best.w, h: best.h };
+    placed.push(m.label);
+  });
+}
+
+/** ③の図の込み合い（Issue #18）。比較の記録で数える */
+export type ExternalLayoutIssues = {
+  /** メッセージフローが、やり取りする要素以外の要素や、相手以外のプールを横切る数 */
+  crossings: number;
+  /** メッセージフローの名前が、要素・プール・ほかの名前と重なる数 */
+  labelOverlaps: number;
+};
+
+export function checkExternalLayout(lay: Layout, ext: ExternalLayout): ExternalLayoutIssues {
+  if (ext.style !== "pool") return { crossings: 0, labelOverlaps: 0 };
+  let crossings = 0;
+  let labelOverlaps = 0;
+  const shapes = [...lay.shapes.entries()];
+  for (const m of ext.links) {
+    const target = ext.pools.find((p) => p.external.id === m.contact.externalId)!.box;
+    for (let j = 1; j < m.points.length; j++) {
+      const [p0, p1] = [m.points[j - 1], m.points[j]];
+      const seg: Box = { x: Math.min(p0[0], p1[0]), y: Math.min(p0[1], p1[1]), w: Math.abs(p1[0] - p0[0]) + 1, h: Math.abs(p1[1] - p0[1]) + 1 };
+      for (const [id, b] of shapes) if (id !== m.contact.nodeId && boxHit(seg, b)) crossings++;
+      for (const p of ext.pools) if (p.box !== target && boxHit(seg, p.box)) crossings++;
+    }
+  }
+  // 名前が、要素・プール・ほかの名前・ほかの線（縦の区間）と重なる数
+  const labels = ext.links.map((m) => m.label);
+  labels.forEach((l, i) => {
+    if (!l) return;
+    if ([...lay.shapes.values(), ...ext.pools.map((p) => p.box)].some((b) => boxHit(l, b))) labelOverlaps++;
+    if (labels.slice(0, i).some((o) => o && boxHit(l, o))) labelOverlaps++;
+    const crossesLine = ext.links.some((m, k) => k !== i && m.points.slice(1).some((p1, j) => {
+      const p0 = m.points[j];
+      return p0[0] === p1[0] && boxHit(l, { x: p0[0] - 1, y: Math.min(p0[1], p1[1]), w: 2, h: Math.abs(p1[1] - p0[1]) });
+    }));
+    if (crossesLine) labelOverlaps++;
+  });
+  return { crossings, labelOverlaps };
 }
 
 const hitsX = (b: Box, x: number, y0: number, y1: number): boolean => x > b.x - 4 && x < b.x + b.w + 4 && b.y < Math.max(y0, y1) && b.y + b.h > Math.min(y0, y1);

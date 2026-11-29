@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { BpmnModdle } from "bpmn-moddle";
-import { EXAMPLE_EXT_IR, EXAMPLE_IR, SAMPLE_TEXT } from "./example";
+import { EXAMPLE_EXT_IR, EXAMPLE_IR, EXT4_IR, SAMPLE_TEXT } from "./example";
+import { EXT4_TEXT } from "./samples";
 import { normalizeIr } from "./normalize";
 import { layout } from "./layout";
 import { toBpmnXml } from "./bpmnXml";
-import { checkExternals, contactText, drawFlow, EXTERNAL_STYLES, layoutWithExternals, type Box } from "./externals";
+import { checkExternalLayout, checkExternals, contactText, drawFlow, EXTERNAL_STYLES, layoutWithExternals, type Box } from "./externals";
 import { buildPrompt, PROMPT_VERSION } from "./prompt";
 import v1 from "../../docs/prompt/structuring-v1.md?raw";
 import ext1 from "../../docs/prompt/structuring-ext-v1.md?raw";
@@ -264,5 +265,36 @@ describe("主の図（K-7：案③）", () => {
     ir.contacts![1].sourceQuote = "";
     const r = drawFlow(ir, SAMPLE_TEXT);
     expect([...r.check.issueContacts].map((c) => c.label)).toEqual(["注文", "発注"]);
+  });
+});
+
+describe("配置の詰め（Issue #18）", () => {
+  it("外部の相手から受け取って始まる開始・外部の相手へ送って終わる終了は、メッセージイベントにする", async () => {
+    const r = drawFlow(EXAMPLE_EXT_IR, SAMPLE_TEXT);
+    expect(r.xml).toMatch(/<bpmn:startEvent id="Node_start"[^]*?<bpmn:messageEventDefinition id="Node_start_msg" \/>[^]*?<\/bpmn:startEvent>/);
+    expect(r.xml).not.toContain("Node_end_msg");
+    const ir = clone();
+    ir.contacts!.push({ nodeId: "end", externalId: "customer", direction: "send", label: "完了", sourceQuote: "顧客へ完了連絡をする" });
+    const r2 = drawFlow(ir, SAMPLE_TEXT);
+    expect(r2.xml).toContain('<bpmn:messageEventDefinition id="Node_end_msg" />');
+    expect((await parse(r2.xml)).warnings).toEqual([]);
+    // 外部の相手が無ければ、メッセージイベントにしない（v1 の結果の XML は変わらない）
+    expect(drawFlow(EXAMPLE_IR, SAMPLE_TEXT).xml).not.toContain("messageEventDefinition");
+  });
+  it("外部の相手 4 つ・やり取り 8 件の例でも、線は別の要素やプールを横切らず、名前はどれとも重ならない", () => {
+    const chk = checkExternals(EXT4_IR, EXT4_TEXT);
+    expect(chk.warnings).toEqual([]);
+    const { lay, ext } = layoutWithExternals(EXT4_IR, "pool", chk);
+    expect(checkExternalLayout(lay, ext)).toEqual({ crossings: 0, labelOverlaps: 0 });
+  });
+  it("名前を置く場所が込み合うときは、線に沿ってずらす（込み合った例で名前どうしが重ならない）", () => {
+    const ir = clone();
+    ir.contacts!.push(
+      { nodeId: "notify", externalId: "customer", direction: "send", label: "請求", sourceQuote: "顧客へ完了連絡をする" },
+      { nodeId: "notify", externalId: "customer", direction: "receive", label: "受領の返事", sourceQuote: "顧客へ完了連絡をする" },
+    );
+    const chk = checkExternals(ir, SAMPLE_TEXT);
+    const { lay, ext } = layoutWithExternals(ir, "pool", chk);
+    expect(checkExternalLayout(lay, ext).labelOverlaps).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { normalizeIr } from "./normalize";
 import { quoteExists, validate } from "./validate";
 import { layout } from "./layout";
 import { toBpmnXml } from "./bpmnXml";
+import { checkExternalLayout, checkExternals, layoutWithExternals } from "./externals";
 import { checkDiagram, issueCount, layoutToDiagram, type LayoutIssues } from "./layoutCheck";
 import { extractXml, xmlToIr } from "./xmlImport";
 import { METHOD_JA, METHODS, type Method } from "./prompt";
@@ -46,6 +47,13 @@ export type RunRecord = {
   expectMet: boolean;
   /** 図の崩れ。図を描けなかったときは null */
   layout: LayoutIssues | null;
+  /** Issue #18：取り出した外部の相手とやり取り（描けた物）の数。S3 の記録には無い */
+  externals?: number;
+  contacts?: number;
+  /** Issue #18：根拠の引用が無い・原文に無い、または描けなかったやり取りの数 */
+  contactIssues?: number;
+  /** Issue #18：期待した外部の相手が出たか。サンプルに期待が無ければ null */
+  externalsMet?: boolean | null;
   /** 応答の全文（あとで見直すため） */
   responseText: string;
 };
@@ -86,6 +94,16 @@ export function structureOf(ir: BusinessFlowIR): RunRecord["structure"] {
 
 const met = (s: RunRecord["structure"], e: Expectation): boolean => (!e.branch || s.branch) && (!e.merge || s.merge) && (!e.loop || s.loop);
 
+/**
+ * 期待した外部の相手が出たか。名前は言い換えを許し、どちらかがもう一方を含めば一致とみなす。
+ * 期待が空の配列なら、外部の相手を作らなかったときだけ一致。期待が無ければ null
+ */
+export function externalsMatch(names: string[], expected: string[] | undefined): boolean | null {
+  if (!expected) return null;
+  if (!expected.length) return names.length === 0;
+  return expected.every((e) => names.some((n) => n.includes(e) || e.includes(n)));
+}
+
 export async function evaluate(method: Method, responseText: string, sourceText: string, expect: Expectation): Promise<Evaluation> {
   let ir: BusinessFlowIR;
   let rawXml: string | null = null;
@@ -109,11 +127,18 @@ export async function evaluate(method: Method, responseText: string, sourceText:
   const structure = structureOf(ir);
   let layoutIssues: LayoutIssues | null = null;
   let xml: string | null = null;
+  // 外部の相手（K-7）：IR 経由のときだけ数える（XML 直接は S3 の記録のまま）
+  const ext = method === "ir" ? checkExternals(ir, sourceText) : null;
   if (!check.errors.length) {
     if (method === "xml-di") {
       // 座標つき：Claude が書いた座標をそのまま測り、そのまま描く
       layoutIssues = di ? checkDiagram(ir, di) : { overlaps: 0, outsideLane: 0, missing: ir.nodes.length + ir.flows.length + ir.actors.length };
       xml = rawXml;
+    } else if (ext) {
+      // 主の図と同じ描き方（③）で測る。外部の相手が無ければ、今までと同じ配置と XML になる
+      const d = layoutWithExternals(ir, "pool", ext);
+      layoutIssues = { ...checkDiagram(ir, layoutToDiagram(d.lay)), ...checkExternalLayout(d.lay, d.ext) };
+      xml = toBpmnXml(ir, d.lay, d.ext).xml;
     } else {
       const lay = layout(ir);
       layoutIssues = checkDiagram(ir, layoutToDiagram(lay));
@@ -136,6 +161,14 @@ export async function evaluate(method: Method, responseText: string, sourceText:
       structure,
       expectMet: met(structure, expect),
       layout: layoutIssues,
+      ...(ext
+        ? {
+            externals: ext.externals.length,
+            contacts: ext.contacts.length,
+            contactIssues: ext.issueContacts.size + (ir.contacts?.length ?? 0) - ext.contacts.length,
+            externalsMet: externalsMatch(ext.externals.map((e) => e.name), expect.externals),
+          }
+        : {}),
     },
     ir,
     xml,
@@ -174,6 +207,8 @@ export function isRunRecord(v: unknown): v is RunRecord {
 export type SummaryRow = {
   method: Method;
   tier: string;
+  /** 指示文の版（IR 経由は v1 と v2 で中身が違うので分けて数える） */
+  promptVersion: string;
   runs: number;
   /** 応答を読めた回数 */
   parsed: number;
@@ -195,15 +230,22 @@ export type SummaryRow = {
   nodesMax: number;
   /** 答えたモデルの区分（重複なし） */
   tiersApplied: string[];
+  /** Issue #18：外部の相手の期待があった回数と、期待どおりだった回数。やり取りの根拠の問題の合計 */
+  externalsRuns: number;
+  externalsMet: number;
+  contactIssues: number;
 };
 
 export function summarize(records: RunRecord[]): SummaryRow[] {
   const groups = new Map<string, RunRecord[]>();
   for (const r of records) {
-    const k = `${r.method}|${r.tierRequested}`;
+    const k = `${r.method}|${r.tierRequested}|${r.promptVersion}`;
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
-  const order = (k: string): number => METHODS.indexOf(k.split("|")[0] as Method) * 10 + (k.endsWith("|quick") ? 0 : k.endsWith("|default") ? 1 : 2);
+  const order = (k: string): number => {
+    const [m, t] = k.split("|");
+    return METHODS.indexOf(m as Method) * 10 + (t === "quick" ? 0 : t === "default" ? 1 : 2);
+  };
   return [...groups.keys()]
     .sort((a, b) => order(a) - order(b) || a.localeCompare(b))
     .map((k) => {
@@ -213,6 +255,7 @@ export function summarize(records: RunRecord[]): SummaryRow[] {
       return {
         method: rs[0].method,
         tier: rs[0].tierRequested,
+        promptVersion: rs[0].promptVersion,
         runs: rs.length,
         parsed: ok.length,
         passed: ok.filter((r) => !r.errors.length).length,
@@ -226,6 +269,9 @@ export function summarize(records: RunRecord[]): SummaryRow[] {
         nodesMin: ok.length ? Math.min(...ok.map((r) => r.nodes)) : 0,
         nodesMax: ok.length ? Math.max(...ok.map((r) => r.nodes)) : 0,
         tiersApplied: [...new Set(rs.map((r) => r.tierApplied).filter(Boolean))].sort(),
+        externalsRuns: ok.filter((r) => r.externalsMet != null).length,
+        externalsMet: ok.filter((r) => r.externalsMet === true).length,
+        contactIssues: ok.reduce((s, r) => s + (r.contactIssues ?? 0), 0),
       };
     });
 }
@@ -233,14 +279,19 @@ export function summarize(records: RunRecord[]): SummaryRow[] {
 const TIER_JA: Record<string, string> = { quick: "速い", default: "標準", complex: "高性能" };
 export const tierJa = (t: string): string => TIER_JA[t] ?? t;
 
+/** 方式の名前。IR 経由は指示文の版も付ける（例：IR 経由（v2）） */
+export const methodLabel = (r: { method: Method; promptVersion: string }): string => (r.method === "ir" ? `${METHOD_JA.ir}（v${r.promptVersion}）` : METHOD_JA[r.method]);
+/** 外部の相手の欄：期待どおりの回数／期待があった回数。期待が無ければ「—」 */
+export const externalsCell = (r: SummaryRow): string => (r.externalsRuns ? `${r.externalsMet}/${r.externalsRuns}` : "—");
+
 /** まとめの表を Markdown にする（Issue に貼るため） */
 export function toMarkdown(rows: SummaryRow[], records: RunRecord[]): string {
   const L: string[] = [];
-  L.push("| 方式 | 区分 | 回数 | 検証の通過 | 期待した構造 | 引用不一致（件／回） | 引用なし | 図の崩れ | 所要（平均／最大） | 要素の数 | 答えたモデル |");
-  L.push("|---|---|---|---|---|---|---|---|---|---|---|");
+  L.push("| 方式 | 区分 | 回数 | 検証の通過 | 期待した構造 | 外部の相手 | やり取りの根拠の問題 | 引用不一致（件／回） | 引用なし | 図の崩れ | 所要（平均／最大） | 要素の数 | 答えたモデル |");
+  L.push("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const r of rows) {
     L.push(
-      `| ${METHOD_JA[r.method]} | ${tierJa(r.tier)} | ${r.runs} | ${r.passed}/${r.runs} | ${r.expectMet}/${r.runs} | ${r.quoteMismatch}／${r.quoteMismatchRuns} | ${r.quoteMissing} | ${r.layoutBroken}/${r.passed} | ${r.secondsAvg.toFixed(1)}／${r.secondsMax.toFixed(1)} 秒 | ${r.nodesMin}〜${r.nodesMax} | ${r.tiersApplied.map(tierJa).join("、") || "不明"} |`,
+      `| ${methodLabel(r)} | ${tierJa(r.tier)} | ${r.runs} | ${r.passed}/${r.runs} | ${r.expectMet}/${r.runs} | ${externalsCell(r)} | ${r.contactIssues} | ${r.quoteMismatch}／${r.quoteMismatchRuns} | ${r.quoteMissing} | ${r.layoutBroken}/${r.passed} | ${r.secondsAvg.toFixed(1)}／${r.secondsMax.toFixed(1)} 秒 | ${r.nodesMin}〜${r.nodesMax} | ${r.tiersApplied.map(tierJa).join("、") || "不明"} |`,
     );
   }
   L.push("");

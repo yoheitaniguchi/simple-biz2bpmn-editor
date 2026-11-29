@@ -58,3 +58,51 @@ export const EXAMPLE_EXT_IR: BusinessFlowIR = {
     { nodeId: "notify", externalId: "customer", direction: "send", label: "完了連絡", sourceQuote: "顧客へ完了連絡をする" },
   ],
 };
+
+// Issue #18：外部の相手 4 つのサンプル（samples.ts の ext4）を手で変換した IR。配置の込み合いのテストに使う
+const T = (id: string, name: string, actorId: string, sourceQuote: string, kind = "task"): BusinessFlowIR["nodes"][number] => ({ id, kind, name, actorId, description: "", condition: "", sourceQuote, inferred: false });
+export const EXT4_IR: BusinessFlowIR = {
+  title: "通信販売の受注",
+  actors: [{ id: "order", name: "受注担当" }, { id: "buyer", name: "購買担当" }, { id: "warehouse", name: "倉庫担当" }],
+  nodes: [
+    T("start", "注文が届く", "order", "顧客から注文がウェブで届く", "start"),
+    T("credit", "与信の確認を依頼する", "order", "受注担当が決済代行会社へ与信の確認を依頼し"),
+    T("stock", "在庫を確認する", "order", "受注担当が在庫を確認し"),
+    T("has-stock", "在庫はあるか", "order", "在庫がない場合は", "xorGateway"),
+    T("purchase", "仕入先へ発注する", "buyer", "購買担当が仕入先へ発注し"),
+    T("arrive", "商品を倉庫担当へ渡す", "buyer", "仕入先から商品が届いたら倉庫担当へ渡す"),
+    T("pack", "梱包する", "warehouse", "倉庫担当が梱包して"),
+    T("pickup", "集荷を依頼する", "warehouse", "運送会社へ集荷を依頼する"),
+    T("thanks", "お礼のメールを送る", "order", "受注担当が顧客へお礼のメールを送る"),
+    T("end", "完了", "order", "", "end"),
+  ],
+  flows: [
+    { id: "f1", from: "start", to: "credit", label: "" },
+    { id: "f2", from: "credit", to: "stock", label: "" },
+    { id: "f3", from: "stock", to: "has-stock", label: "" },
+    { id: "f4", from: "has-stock", to: "pack", label: "在庫あり" },
+    { id: "f5", from: "has-stock", to: "purchase", label: "在庫なし" },
+    { id: "f6", from: "purchase", to: "arrive", label: "" },
+    { id: "f7", from: "arrive", to: "pack", label: "" },
+    { id: "f8", from: "pack", to: "pickup", label: "" },
+    { id: "f9", from: "pickup", to: "thanks", label: "配達完了" },
+    { id: "f10", from: "thanks", to: "end", label: "" },
+  ],
+  uncertainties: [],
+  externals: [
+    { id: "customer", name: "顧客" },
+    { id: "payment", name: "決済代行会社" },
+    { id: "supplier", name: "仕入先" },
+    { id: "carrier", name: "運送会社" },
+  ],
+  contacts: [
+    { nodeId: "start", externalId: "customer", direction: "receive", label: "注文", sourceQuote: "顧客から注文がウェブで届く" },
+    { nodeId: "credit", externalId: "payment", direction: "send", label: "与信の確認の依頼", sourceQuote: "決済代行会社へ与信の確認を依頼し" },
+    { nodeId: "credit", externalId: "payment", direction: "receive", label: "与信の結果", sourceQuote: "結果の連絡を受ける" },
+    { nodeId: "purchase", externalId: "supplier", direction: "send", label: "発注", sourceQuote: "購買担当が仕入先へ発注し" },
+    { nodeId: "arrive", externalId: "supplier", direction: "receive", label: "商品", sourceQuote: "仕入先から商品が届いたら" },
+    { nodeId: "pickup", externalId: "carrier", direction: "send", label: "集荷の依頼", sourceQuote: "運送会社へ集荷を依頼する" },
+    { nodeId: "thanks", externalId: "carrier", direction: "receive", label: "配達完了の連絡", sourceQuote: "運送会社から配達完了の連絡が届いたら" },
+    { nodeId: "thanks", externalId: "customer", direction: "send", label: "お礼のメール", sourceQuote: "受注担当が顧客へお礼のメールを送る" },
+  ],
+};
