@@ -3,7 +3,7 @@
 ## 現在のステータス
 
 - [x] Vite + TypeScript の雛形、ESLint、Vitest
-- [x] 試作を `src/core/`（検証・配置・XML 生成・指示文）と `src/main.ts`（画面）に分けて移した。テスト 25 件
+- [x] 試作を `src/core/`（検証・配置・XML 生成・指示文）と `src/main.ts`（画面）に分けて移した。テスト 27 件
 - [x] 指示文を `docs/prompt/structuring-v1.md` に置き、ビルドで取り込む
 - [x] Artifact 用の 1 ファイルのビルド（`npm run build:artifact` → `dist-artifact/artifact.html`）
 - [x] 画面にコミット番号を出す
@@ -31,3 +31,11 @@
 - Artifact へ Claude 以外から公開する手段は不明。今は Claude のセッションが公開する
 - CDN からの読み込みが動かなかった原因は不明
 - AGENTS.md は最小版。詳細ルール（`docs/ai/`）と `.agents/rules/` はまだない
+- PR #5 のレビュー（Gemini、2026-11-29）で、S1 では直さず S2・S3 で扱う点：
+  - 同じレーンで隣り合うノード間のフローのラベルが、遷移先のタスクの枠に重なる（`bpmnXml.ts` のラベルの位置。S3・S4 の配置の検証で直す）
+  - レーンの XML ID が、記号違いや日本語の ID で衝突しうる（`laneXmlId` を `xmlIds` と同じ仕組みにする）
+  - 空白や改行をまたぐ引用は、検証は通るが原文のハイライトが出ない（`main.ts` の `quoteRanges`。FR-13 で直す）
+  - テストの追加：開始から届かないノード、開始への流入・終了からの流出、分岐の出るフロー不足、未登録の担当者、ID の重複
+  - `inline-artifact-lib.mjs` の `<script src>` を除く正規表現を、引用符の違いにも合うようにする
+  - 要件資料 §6 の `sourceQuotes`（矛盾のときの両方の引用）は、指示文と IR ではまだ `sourceQuote` 1 つ
+- レビューで直したもの：指示文の不明点の種類に `missing-link` を足した。推定のノードの検証で、不明点が `kind: "inferred"` であることも確かめるようにした

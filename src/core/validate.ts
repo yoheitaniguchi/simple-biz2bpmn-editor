@@ -96,7 +96,7 @@ export function validate(ir: BusinessFlowIR, sourceText: string): ValidationResu
     if (u.nodeId && !nodeById.has(u.nodeId)) warnings.push(`不明点の参照先「${u.nodeId}」がありません。`);
   }
   for (const n of nodeById.values()) {
-    if (n.inferred && !ir.uncertainties.some((u) => u.nodeId === n.id)) warnings.push(`推定のノード「${n.name}」に、理由を書いた不明点がありません。`);
+    if (n.inferred && !ir.uncertainties.some((u) => u.nodeId === n.id && u.kind === "inferred")) warnings.push(`推定のノード「${n.name}」に、理由を書いた不明点がありません。`);
   }
   return { errors, warnings, issueNodes };
 }

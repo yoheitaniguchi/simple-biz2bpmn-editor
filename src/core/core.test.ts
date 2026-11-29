@@ -89,6 +89,14 @@ describe("validate", () => {
     ir.uncertainties = ir.uncertainties.filter((u) => u.nodeId !== "wait");
     expect(validate(ir, SAMPLE_TEXT).warnings.some((w) => w.includes("推定のノード"))).toBe(true);
   });
+  it("推定のノードの不明点が kind: inferred でなければ警告（要件資料 §5.2）", () => {
+    const ir = clone();
+    ir.uncertainties = ir.uncertainties.map((u) => (u.nodeId === "wait" ? { ...u, kind: "ambiguous" } : u));
+    expect(validate(ir, SAMPLE_TEXT).warnings.some((w) => w.includes("推定のノード"))).toBe(true);
+  });
+  it("例の結果では、推定のノードの警告が出ない", () => {
+    expect(validate(clone(), SAMPLE_TEXT).warnings.some((w) => w.includes("推定のノード"))).toBe(false);
+  });
 });
 
 describe("layout", () => {

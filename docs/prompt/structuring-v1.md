@@ -17,7 +17,7 @@
   actors: { id: string; name: string }[];
   nodes: { id: string; kind: "start" | "end" | "task" | "xorGateway"; name: string; actorId: string; description: string; condition?: string; sourceQuote: string; inferred: boolean }[];
   flows: { id: string; from: string; to: string; label: string }[];
-  uncertainties: { nodeId: string; kind: "missing" | "ambiguous" | "inferred" | "contradiction"; detail: string; question: string; sourceQuote: string }[];
+  uncertainties: { nodeId: string; kind: "missing" | "ambiguous" | "inferred" | "contradiction" | "missing-link"; detail: string; question: string; sourceQuote: string }[];
 }
 
 原文:
