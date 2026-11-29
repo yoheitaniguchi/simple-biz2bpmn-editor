@@ -149,8 +149,20 @@ export function toBpmnXml(ir: BusinessFlowIR, lay: Layout, ext?: ExternalLayout)
       L.push(`      <bpmndi:BPMNShape id="Participant_ext_${i + 1}_di" bpmnElement="Participant_ext_${i + 1}" isHorizontal="true">${bounds(b.x, b.y, b.w, b.h)}</bpmndi:BPMNShape>`);
     });
     ext.links.forEach((m, i) => {
-      const [a, c] = [m.points[m.points.length - 2], m.points[m.points.length - 1]];
-      const label = m.contact.label ? `<bpmndi:BPMNLabel>${bounds(Math.round((a[0] + c[0]) / 2) + 6, Math.round((a[1] + c[1]) / 2) - 8, 70, 16)}</bpmndi:BPMNLabel>` : "";
+      // 名前は一番長い区間の中ほどに置く（受け取りの線は向きが逆なので、末尾の区間が要素のすぐそばの短い区間になりうる）
+      let [a, c] = [m.points[0], m.points[1]];
+      for (let j = 1; j < m.points.length; j++) {
+        const [p0, p1] = [m.points[j - 1], m.points[j]];
+        if (Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1]) > Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1])) [a, c] = [p0, p1];
+      }
+      // 同じ要素の線が並ぶときは、名前を縦にずらして重ねない
+      const nth = ext.links.slice(0, i).filter((o) => o.contact.nodeId === m.contact.nodeId).length;
+      // 横の区間なら、要素から離れる側（要素より上の線なら上、下の線なら下）に置く
+      const [lx, ly] =
+        a[1] === c[1]
+          ? [Math.round((a[0] + c[0]) / 2) - 35, a[1] < lay.shapes.get(m.contact.nodeId)!.cy ? a[1] - 20 : a[1] + 4]
+          : [Math.round((a[0] + c[0]) / 2) + 6, Math.round((a[1] + c[1]) / 2) - 8 + (nth % 2 ? 1 : -1) * Math.ceil(nth / 2) * 18];
+      const label = m.contact.label ? `<bpmndi:BPMNLabel>${bounds(lx, ly, 70, 16)}</bpmndi:BPMNLabel>` : "";
       L.push(`      <bpmndi:BPMNEdge id="Msg_${i + 1}_di" bpmnElement="Msg_${i + 1}">${waypoints(m.points)}${label}</bpmndi:BPMNEdge>`);
     });
   }

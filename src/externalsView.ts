@@ -40,7 +40,6 @@ export function setupExternals(d: ExternalsDeps): void {
     }
     return v;
   };
-  const xmls = new Map<ExternalStyle, string>();
   let ctl: AbortController | null = null;
 
   const setStatus = (msg: string, kind?: "ok" | "bad"): void => {
@@ -61,6 +60,7 @@ export function setupExternals(d: ExternalsDeps): void {
   async function draw(ir: BusinessFlowIR, sourceText: string, label: string): Promise<boolean> {
     const v = validate(ir, sourceText);
     if (v.errors.length) {
+      $("x-list").replaceChildren();
       for (const s of EXTERNAL_STYLES) viewers.get(s)?.clear();
       showList("x-warn", v.errors, "errs");
       setStatus(`${label}：社内の流れの検証でエラーがあったため、描けませんでした。`, "bad");
@@ -74,17 +74,16 @@ export function setupExternals(d: ExternalsDeps): void {
     if (!chk.externals.length) list.append(el("p", "外部の相手は取り出されませんでした。", "empty"));
     for (const e of chk.externals) {
       const p = el("p");
-      p.append(el("b", e.name || e.id), el("span", "　" + chk.contacts.filter((c) => c.externalId === e.id).map((c) => {
+      p.append(el("b", e.name || e.id), el("span", "　" + (chk.contacts.filter((c) => c.externalId === e.id).map((c) => {
         const n = ir.nodes.find((x) => x.id === c.nodeId);
         return `${n?.name ?? c.nodeId}（${contactText(c, chk.externals)}）`;
-      }).join("、") || "やり取りなし"));
+      }).join("、") || "やり取りなし")));
       list.append(p);
     }
     const failed: string[] = [];
     for (const s of EXTERNAL_STYLES) {
       const { lay, ext } = layoutWithExternals(ir, s, chk);
       const { xml } = toBpmnXml(ir, lay, ext);
-      xmls.set(s, xml);
       try {
         const viewer = viewerOf(s);
         await viewer.importXML(xml);
@@ -100,7 +99,12 @@ export function setupExternals(d: ExternalsDeps): void {
     return !failed.length;
   }
 
-  $("x-example").addEventListener("click", () => void draw(EXAMPLE_EXT_IR, SAMPLE_TEXT, "手で作った例"));
+  const showExample = (): void => {
+    // 下の JSON の欄も、いま描いている物にそろえる
+    $("x-json").textContent = JSON.stringify({ externals: EXAMPLE_EXT_IR.externals, contacts: EXAMPLE_EXT_IR.contacts }, null, 2);
+    void draw(EXAMPLE_EXT_IR, SAMPLE_TEXT, "手で作った例");
+  };
+  $("x-example").addEventListener("click", showExample);
   for (const s of EXTERNAL_STYLES) {
     $(`x-fit-${s}`).addEventListener("click", () => viewers.get(s)?.get<Canvas>("canvas").zoom("fit-viewport", "auto"));
   }
@@ -117,7 +121,7 @@ export function setupExternals(d: ExternalsDeps): void {
   });
 
   // 開いたときに例を描いておく（空の欄にしない）
-  void draw(EXAMPLE_EXT_IR, SAMPLE_TEXT, "手で作った例");
+  showExample();
 
   const run = $<HTMLButtonElement>("x-run");
   if (!d.structurer) return;

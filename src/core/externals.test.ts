@@ -52,6 +52,27 @@ describe("外部の相手（S4）：IR と検証", () => {
     const w = chk.warnings.join("\n");
     for (const t of ["担当の id と同じ", "「営業担当」が担当と外部の相手の両方", "要素「nope」がありません", "相手「nope」", "向き「both」", "原文に見つかりません", "「銀行」とのやり取りがありません"]) expect(w).toContain(t);
   });
+  it("BPMN でメッセージフローをつなげない組み合わせ（分岐、開始から送る、終了で受け取る）は警告して描かない", () => {
+    const ir = clone();
+    ir.contacts = [
+      { nodeId: "stock", externalId: "customer", direction: "receive", label: "在庫の問い合わせ", sourceQuote: "在庫がある場合は" },
+      { nodeId: "start", externalId: "customer", direction: "send", label: "受付", sourceQuote: "顧客から注文が届く" },
+      { nodeId: "end", externalId: "customer", direction: "receive", label: "返事", sourceQuote: "顧客へ完了連絡をする" },
+      { nodeId: "end", externalId: "customer", direction: "send", label: "完了", sourceQuote: "顧客へ完了連絡をする" },
+    ];
+    const chk = checkExternals(ir, SAMPLE_TEXT);
+    expect(chk.contacts.map((c) => c.label)).toEqual(["完了"]);
+    const w = chk.warnings.join("\n");
+    for (const t of ["分岐で受け取る", "開始イベントから送る", "終了イベントで受け取る"]) expect(w).toContain(t);
+  });
+  it("やり取りの根拠の引用が空（空白だけを含む）なら、引用なしとして警告する", () => {
+    const ir = clone();
+    ir.contacts![0].sourceQuote = "";
+    ir.contacts![1].sourceQuote = "   ";
+    const w = checkExternals(ir, SAMPLE_TEXT).warnings;
+    expect(w.filter((x) => x.includes("根拠の引用がありません"))).toHaveLength(2);
+    expect(w.some((x) => x.includes("見つかりません"))).toBe(false);
+  });
   it("やり取りの文は、向きで「へ」と「から」を使い分ける", () => {
     const [recv, send] = EXAMPLE_EXT_IR.contacts!;
     expect(contactText(recv, EXAMPLE_EXT_IR.externals!)).toBe("顧客から：注文");
@@ -141,7 +162,49 @@ describe("外部の相手（S4）：3 案の XML と配置", () => {
         const [p0, p1] = [pts[i - 1], pts[i]];
         const seg: Box = { x: Math.min(p0[0], p1[0]), y: Math.min(p0[1], p1[1]), w: Math.abs(p1[0] - p0[0]) + 1, h: Math.abs(p1[1] - p0[1]) + 1 };
         for (const [id, o] of lay.shapes) if (id !== m.contact.nodeId) expect(overlap(seg, o), `${m.contact.label} が ${id} を横切る`).toBe(false);
+        for (const p of ext.pools) if (p.box !== q) expect(overlap(seg, p.box), `${m.contact.label} が ${p.external.name} を横切る`).toBe(false);
       }
+    }
+  });
+
+  it("③：やり取りが込み合っても、線は別の要素・別のプールを横切らず、相手のプールの幅の中に着き、名前は要素に重ならない", () => {
+    const ir = clone();
+    ir.contacts!.push(
+      { nodeId: "purchase", externalId: "customer", direction: "send", label: "納期の連絡", sourceQuote: "仕入先へ発注し" },
+      { nodeId: "notify", externalId: "customer", direction: "send", label: "請求", sourceQuote: "顧客へ完了連絡をする" },
+      { nodeId: "notify", externalId: "customer", direction: "receive", label: "受領の返事", sourceQuote: "顧客へ完了連絡をする" },
+      { nodeId: "check-order", externalId: "supplier", direction: "send", label: "在庫の問い合わせ", sourceQuote: "営業担当が注文内容を確認する" },
+      { nodeId: "pack", externalId: "carrier", direction: "receive", label: "集荷の予定", sourceQuote: "倉庫担当が梱包して" },
+      { nodeId: "check-order", externalId: "carrier", direction: "send", label: "配送の予約", sourceQuote: "営業担当が注文内容を確認する" },
+    );
+    const { lay, ext, xml } = draw(ir, "pool");
+    if (ext.style !== "pool") throw new Error();
+    const nodeBoxes = [...lay.shapes.entries()];
+    ext.links.forEach((m, i) => {
+      const q = ext.pools.find((p) => p.external.id === m.contact.externalId)!.box;
+      const pts = m.contact.direction === "send" ? m.points : [...m.points].reverse();
+      const z = pts[pts.length - 1];
+      expect(z[0], `${m.contact.label} の終点`).toBeGreaterThanOrEqual(q.x);
+      expect(z[0], `${m.contact.label} の終点`).toBeLessThanOrEqual(q.x + q.w);
+      for (let j = 1; j < pts.length; j++) {
+        const [p0, p1] = [pts[j - 1], pts[j]];
+        const seg: Box = { x: Math.min(p0[0], p1[0]), y: Math.min(p0[1], p1[1]), w: Math.abs(p1[0] - p0[0]) + 1, h: Math.abs(p1[1] - p0[1]) + 1 };
+        for (const [id, o] of nodeBoxes) if (id !== m.contact.nodeId) expect(overlap(seg, o), `${m.contact.label} が ${id} を横切る`).toBe(false);
+        for (const p of ext.pools) if (p.box !== q) expect(overlap(seg, p.box), `${m.contact.label} が ${p.external.name} を横切る`).toBe(false);
+      }
+      const lb = new RegExp(`id="Msg_${i + 1}_di"[^]*?<bpmndi:BPMNLabel><dc:Bounds x="(-?\\d+)" y="(-?\\d+)" width="(\\d+)" height="(\\d+)"`).exec(xml);
+      expect(lb).not.toBeNull();
+      const label: Box = { x: +lb![1], y: +lb![2], w: +lb![3], h: +lb![4] };
+      for (const [id, o] of nodeBoxes) expect(overlap(label, o), `${m.contact.label} の名前が ${id} に重なる`).toBe(false);
+    });
+  });
+
+  it("③：同じ段に並ぶプールどうしには横の間をあける", () => {
+    const { ext } = draw(EXAMPLE_EXT_IR, "pool");
+    if (ext.style !== "pool") throw new Error();
+    for (const a of ext.pools) for (const b of ext.pools) {
+      if (a === b || a.box.y !== b.box.y) continue;
+      expect(a.box.x + a.box.w + 20 <= b.box.x || b.box.x + b.box.w + 20 <= a.box.x).toBe(true);
     }
   });
 

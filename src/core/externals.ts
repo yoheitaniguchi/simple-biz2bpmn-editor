@@ -21,10 +21,24 @@ export type ExternalCheck = {
   externals: External[];
 };
 
+const KIND_JA: Record<string, string> = { start: "開始イベント", end: "終了イベント", xorGateway: "分岐", task: "タスク" };
+
+/**
+ * BPMN 2.0 でメッセージフローをつなげる組み合わせか（BPMN 2.0.2 §9.2）。
+ * 分岐（ゲートウェイ）にはつなげない。開始イベントは受け取るだけ、終了イベントは送るだけ。
+ * ①②は線の種類が違うが、③に乗り換えられるよう、同じ制約で揃える
+ */
+export function contactAllowed(kind: string, direction: string): boolean {
+  if (kind === "task") return true;
+  if (kind === "start") return direction === "receive";
+  if (kind === "end") return direction === "send";
+  return false;
+}
+
 /** 外部の相手とやり取りの検証。参照切れのやり取りは描かずに警告にする（図は描く） */
 export function checkExternals(ir: BusinessFlowIR, sourceText: string): ExternalCheck {
   const warnings: string[] = [];
-  const nodeIds = new Set(ir.nodes.map((n) => n.id));
+  const kindOf = new Map(ir.nodes.map((n) => [n.id, n.kind]));
   const actorIds = new Set(ir.actors.map((a) => a.id));
   const actorNames = new Set(ir.actors.map((a) => a.name));
   const externals: External[] = [];
@@ -42,13 +56,16 @@ export function checkExternals(ir: BusinessFlowIR, sourceText: string): External
   const contacts: Contact[] = [];
   for (const c of ir.contacts ?? []) {
     const what = `やり取り「${c.label || "名前なし"}」`;
-    if (!nodeIds.has(c.nodeId)) warnings.push(`${what}の要素「${c.nodeId}」がありません。`);
+    const kind = kindOf.get(c.nodeId);
+    if (kind === undefined) warnings.push(`${what}の要素「${c.nodeId}」がありません。`);
     else if (!extIds.has(c.externalId)) warnings.push(`${what}の相手「${c.externalId}」が外部の相手の一覧にありません。`);
     else if (!(CONTACT_DIRECTIONS as readonly string[]).includes(c.direction)) warnings.push(`${what}の向き「${c.direction}」は扱えません（send か receive）。`);
+    else if (!contactAllowed(kind, c.direction)) warnings.push(`${what}は、${KIND_JA[kind] ?? kind}${c.direction === "send" ? "から送る" : "で受け取る"}形になっていて、BPMN では描けません（描きません）。`);
     else contacts.push(c);
-    if (c.sourceQuote && !quoteExists(c.sourceQuote, sourceText)) warnings.push(`${what}の根拠の引用「${c.sourceQuote}」が原文に見つかりません。`);
+    if (!c.sourceQuote.trim()) warnings.push(`${what}に根拠の引用がありません。`);
+    else if (!quoteExists(c.sourceQuote, sourceText)) warnings.push(`${what}の根拠の引用「${c.sourceQuote}」が原文に見つかりません。`);
   }
-  for (const e of externals) if (!contacts.some((c) => c.externalId === e.id)) warnings.push(`外部の相手「${e.name}」とのやり取りがありません。`);
+  for (const e of externals) if (!contacts.some((c) => c.externalId === e.id)) warnings.push(`外部の相手「${e.name || e.id}」とのやり取りがありません。`);
   return { warnings, contacts, externals };
 }
 
@@ -67,6 +84,7 @@ const NOTE_CHARS = 10; // 注記 1 行に入るおよその字数
 const EXT_POOL_H = 60;
 const EXT_POOL_GAP = 50;
 const EXT_POOL_MIN_W = 260;
+const EXT_POOL_SPACE = 20; // 同じ段に並べるプールどうしの横の間
 const EXT_TASK: [number, number] = [110, 60];
 
 export type NoteItem = { nodeId: string; text: string; box: Box };
@@ -132,10 +150,13 @@ export function layoutWithExternals(ir: BusinessFlowIR, style: ExternalStyle, ch
     lay.pool = { ...p, h: y - p.y };
     const obstacles: Box[] = [...lay.shapes.values(), ...lanes.flatMap((l) => l.tasks.map((t) => t.box))];
     const links: ExtLink[] = [];
+    const perNodeL = new Map<string, number>();
     for (const l of lanes) {
       for (const t of l.tasks) {
         const s = lay.shapes.get(t.contact.nodeId)!;
-        const pts = route(s, t.cx, t.box.y, obstacles, t.box, 0);
+        const k = perNodeL.get(t.contact.nodeId) ?? 0;
+        perNodeL.set(t.contact.nodeId, k + 1);
+        const pts = route(s, t.cx, t.box.y, obstacles, t.box, k);
         links.push({ contact: t.contact, points: t.contact.direction === "send" ? pts : [...pts].reverse() });
       }
     }
@@ -173,7 +194,7 @@ export function layoutWithExternals(ir: BusinessFlowIR, style: ExternalStyle, ch
     const rows: Box[][] = [];
     const items = list.map((e) => ({ e, box: span(e) })).sort((a, b) => a.box.w - b.box.w);
     for (const it of items) {
-      let r = rows.findIndex((row) => row.every((o) => it.box.x + it.box.w <= o.x || o.x + o.w <= it.box.x));
+      let r = rows.findIndex((row) => row.every((o) => it.box.x + it.box.w + EXT_POOL_SPACE <= o.x || o.x + o.w + EXT_POOL_SPACE <= it.box.x));
       if (r < 0) r = rows.push([]) - 1;
       rows[r].push(it.box);
       it.box.y = side < 0 ? p.y - (r + 1) * (EXT_POOL_H + EXT_POOL_GAP) : p.y + p.h + EXT_POOL_GAP + r * (EXT_POOL_H + EXT_POOL_GAP);
@@ -188,9 +209,11 @@ export function layoutWithExternals(ir: BusinessFlowIR, style: ExternalStyle, ch
   for (const c of chk.contacts) {
     const s = lay.shapes.get(c.nodeId)!;
     const q = pools.find((x) => x.external.id === c.externalId)!;
-    const k = perNode.get(c.nodeId) ?? 0;
-    perNode.set(c.nodeId, k + 1);
     const up = q.box.y < s.y;
+    // 上向きと下向きは別の辺から出るので、ずらす数も向きごとに数える
+    const key = `${c.nodeId}|${up ? "u" : "d"}`;
+    const k = perNode.get(key) ?? 0;
+    perNode.set(key, k + 1);
     const pts = route(s, s.cx, up ? q.box.y + q.box.h : q.box.y, obstacles, q.box, k);
     links.push({ contact: c, points: c.direction === "send" ? pts : [...pts].reverse() });
   }
@@ -198,24 +221,39 @@ export function layoutWithExternals(ir: BusinessFlowIR, style: ExternalStyle, ch
 }
 
 const hitsX = (b: Box, x: number, y0: number, y1: number): boolean => x > b.x - 4 && x < b.x + b.w + 4 && b.y < Math.max(y0, y1) && b.y + b.h > Math.min(y0, y1);
+const hitsY = (b: Box, y: number, x0: number, x1: number): boolean => y > b.y - 4 && y < b.y + b.h + 4 && b.x < Math.max(x0, x1) && b.x + b.w > Math.min(x0, x1);
 
 /**
- * 要素 s から、高さ toY の相手（target）まで縦に線を引く。途中に別の要素があれば、列の間のすき間を通して避ける。
- * k は同じ要素から出る何本目の線か（線どうしが重ならないよう横にずらす）
+ * 要素 s から、高さ toY の相手（target）まで縦に線を引く。途中に別の要素やプールがあれば、列の間のすき間を通して避ける。
+ * すき間は近い順（右、左、その先の列…）に試し、縦の線が何にも当たらず、相手の幅の中に下りられるものを使う。
+ * どのすき間もだめなら、まっすぐ引く（交差は残る）。k は同じ要素から同じ向きに出る何本目の線か（横にずらす）
  */
 function route(s: Shape, toX: number, toY: number, obstacles: Box[], target: Box, k: number): Point[] {
   const up = toY < s.y;
   const y0 = up ? s.y : s.y + s.h;
   const x0 = s.cx + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 14 : 0);
   const others = obstacles.filter((b) => b !== target && !(b.x === s.x && b.y === s.y));
-  if (x0 === toX || Math.abs(x0 - toX) < 30) {
+  const wide = target.w >= COLW * 2;
+  const inTarget = (x: number): boolean => x >= target.x + 8 && x <= target.x + target.w - 8;
+  if ((wide && inTarget(x0)) || (!wide && Math.abs(x0 - toX) < 30)) {
     if (!others.some((b) => hitsX(b, x0, y0, toY))) return [[x0, y0], [x0, toY]];
   }
-  // 列の間（要素の右側のすき間）を通る
-  const gx = s.cx + COLW / 2 - 18 + k * 6;
   const yTurn = up ? y0 - 10 - k * 4 : y0 + 10 + k * 4;
   const yEnd = up ? toY + 12 : toY - 12;
-  // 幅の広い相手（プール）には、すき間からそのまま下ろす。小さい相手（タスク）には、手前で戻して真上（真下）から入る
-  if (target.w >= COLW * 2) return [[x0, y0], [x0, yTurn], [gx, yTurn], [gx, toY]];
-  return [[x0, y0], [x0, yTurn], [gx, yTurn], [gx, yEnd], [toX, yEnd], [toX, toY]];
+  const gap = COLW / 2 - 18 + k * 6;
+  for (let j = 0; j < 6; j++) {
+    for (const dir of [1, -1]) {
+      const gx = s.cx + dir * (gap + j * COLW);
+      if (others.some((b) => hitsY(b, yTurn, x0, gx))) continue;
+      if (wide) {
+        // 幅の広い相手（プール）には、すき間からそのまま下ろす
+        if (!inTarget(gx) || others.some((b) => hitsX(b, gx, yTurn, toY))) continue;
+        return [[x0, y0], [x0, yTurn], [gx, yTurn], [gx, toY]];
+      }
+      // 小さい相手（タスク）には、手前で戻して真上（真下）から入る
+      if (others.some((b) => hitsX(b, gx, yTurn, yEnd) || hitsY(b, yEnd, gx, toX))) continue;
+      return [[x0, y0], [x0, yTurn], [gx, yTurn], [gx, yEnd], [toX, yEnd], [toX, toY]];
+    }
+  }
+  return [[x0, y0], [wide ? x0 : toX, toY]];
 }
