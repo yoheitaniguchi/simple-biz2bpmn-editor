@@ -2,6 +2,8 @@
 // claude.ai で Artifact として開いたときだけ使える。それ以外（GitHub Pages、手元の開発サーバー）では null を返す。
 // 型は Artifact のランタイム規約 0.2.99 のうち、使う部分だけを書いている。
 
+import type { DbApi, UserApi } from "./storage-db";
+
 export type ModelTier = "quick" | "default" | "complex";
 
 export type SampleResult = { text: string; truncated: boolean; modelTierApplied?: ModelTier; modelApplied?: string };
@@ -31,6 +33,8 @@ async function use<T>(name: string): Promise<T | null> {
 
 export const getSample = (): Promise<SampleFn | null> => use<SampleFn>("sample");
 export const getDownloads = (): Promise<DownloadsApi | null> => use<DownloadsApi>("downloads");
+export const getDb = (): Promise<DbApi | null> => use<DbApi>("db");
+export const getUser = (): Promise<UserApi | null> => use<UserApi>("user");
 
 export function isSampleError(e: unknown): e is SampleError {
   return typeof e === "object" && e !== null && typeof (e as { code?: unknown }).code === "string";

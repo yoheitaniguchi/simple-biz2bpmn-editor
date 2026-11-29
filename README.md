@@ -10,9 +10,9 @@
 
 | 目的 | コマンド | 備考 |
 |---|---|---|
-| 開発用のサーバー | `npm run dev` | Claude は呼べません。「例の結果を表示」と方式 A（JSON の貼り付け）で確かめます |
-| Web 版のビルド | `npm run build` | `dist/` に出力。PR プレビュー（GitHub Pages）で使います |
-| Artifact 版のビルド | `npm run build:artifact` | `dist-artifact/artifact.html`（1 ファイル）に出力。公開の手順は `docs/artifact-publish.md` |
+| 開発用のサーバー | `npm run dev` | Web 版として動きます。Claude は呼べません。「例の結果を表示」と方式 A（JSON の貼り付け）で確かめます。保存先は localStorage |
+| Web 版のビルド | `npm run build` | `dist/` に出力。PR プレビュー（GitHub Pages）で使います。方式 A だけ、保存先は localStorage |
+| Artifact 版のビルド | `npm run build:artifact` | `dist-artifact/artifact.html`（1 ファイル）に出力。方式 B、保存先は Artifact の db。公開の手順は `docs/artifact-publish.md` |
 | 検証 | `npm run lint && npm run typecheck && npm test` | |
 
 ## 文書
@@ -20,6 +20,7 @@
 - 要件資料：`docs/要件定義-BPMN化アプリ_要件資料.md`
 - Artifact への公開の手順：`docs/artifact-publish.md`
 - 構造化の指示文：`docs/prompt/`
+- 設計：`docs/design/`
 - AI 向けのルール：`AGENTS.md`、`CLAUDE.md`
 
 ## ライセンスについての注意
