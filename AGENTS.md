@@ -1,4 +1,4 @@
-# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S1 時点の最小版）
+# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S2 時点の最小版）
 
 このファイルは、このリポジトリで作業するすべての AI（Claude Code、ムー〔Muse〕、Gemini など）への共通ルールです。
 taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリの実態に合わせて作り直しています（要件資料 §15.2）。足りない項目は、試し運転の振り返り（要件資料 §15.3）で見直します。
@@ -42,13 +42,14 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 - プールは 1 つ、担当はレーン（K-7 の前提）。`sourceQuote` は原文との部分一致で検証する。応答に `sourceText` を含めない
 - 構造化の指示文の正は `docs/prompt/`（K-11）
 - アプリは外部と通信しない。入力値は HTML として挿入しない（ESLint で禁止している）
+- 保存は差し替え口を通す。Artifact 版は db（本人だけの場所）、Web 版は名前空間つきの localStorage。localStorage は `src/app/storage-local.ts` でだけ使う
 
 ## 8. コードの置き場所
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て。テストを必ず付ける |
-| `src/app/` | 環境ごとの差し替え口（今は Claude Artifact のランタイムへの入り口だけ） |
+| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て、保存する中身の形。テストを必ず付ける |
+| `src/app/` | 環境ごとの差し替え口：AI の呼び出し口（`ai.ts`）と保存先（`storage*.ts`）。選ぶのは `env.ts`（設計は `docs/design/s2-storage-and-ai.md`） |
 | `src/main.ts` | 画面 |
 | `docs/prompt/` | 構造化の指示文 |
 | `scripts/` | ビルド用のスクリプト（Artifact 用の 1 ファイル化） |

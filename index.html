@@ -9,7 +9,7 @@
   <body>
 <header>
   <h1>業務文章 BPMN 試作</h1>
-  <span class="sub">技術検証用（S1）。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。入力例は架空の業務です。</span>
+  <span class="sub">技術検証用（S2）。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。入力例は架空の業務です。</span>
 </header>
 
 <div class="grid">
@@ -24,7 +24,7 @@
     <textarea id="source" aria-label="業務の文章"></textarea>
     <div id="srcView" class="src" hidden></div>
     <div class="row">
-      <label for="tier" class="meta">モデル</label>
+      <label id="tier-label" for="tier" class="meta">モデル</label>
       <select id="tier">
         <option value="quick">速い（quick）</option>
         <option value="default" selected>標準（default）</option>
@@ -38,7 +38,7 @@
       <button id="loadExample">例の結果を表示</button>
     </div>
     <div id="status" class="status" role="status"></div>
-    <details>
+    <details id="modeA">
       <summary class="meta">Claude を使えないとき（方式 A：JSON を手で受け渡す）</summary>
       <div class="row" style="margin-top: 8px">
         <button id="copyPrompt">依頼文をコピー</button>
@@ -65,6 +65,7 @@
     </div>
     <div id="metrics" class="metrics"></div>
     <div id="version" class="note"></div>
+    <div id="saveState" class="note" role="status"></div>
   </section>
 
   <section class="panel" aria-labelledby="h-det">

@@ -1,5 +1,6 @@
 // 画面。試作「業務文章 BPMN 試作」（2026-11-29）を TypeScript に移したもの。
 // IR の検証・配置・XML 生成は src/core/ にあり、ここは表示と操作だけを受け持つ。
+// AI の呼び出しと保存は、環境ごとの差し替え口（src/app/env.ts）を通す（S2）。
 import "bpmn-js/dist/assets/diagram-js.css";
 import "bpmn-js/dist/assets/bpmn-js.css";
 import "./app/styles.css";
@@ -12,9 +13,10 @@ import { layout } from "./core/layout";
 import { toBpmnXml } from "./core/bpmnXml";
 import { buildPrompt, PROMPT_VERSION } from "./core/prompt";
 import { EXAMPLE_IR, SAMPLE_TEXT } from "./core/example";
-import { getDownloads, getSample, isSampleError, type ModelTier } from "./app/claude";
-
-type Meta = { seconds?: number; tier?: string; label?: string };
+import { parseSaved, toSaved, type SavedResult } from "./core/saved";
+import { getDownloads, isSampleError, type ModelTier } from "./app/claude";
+import { createEnvironment } from "./app/env";
+import { serialWriter, type StateStore } from "./app/storage";
 type Canvas = { zoom(v: string, c?: string): void; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
 type ElementRegistry = { get(id: string): unknown };
 type EventBus = { on(ev: string, fn: (e: { element?: { businessObject?: { id?: string } } }) => void): void };
@@ -33,12 +35,16 @@ const state: {
   ids: Map<string, string> | null;
   selected: string | null;
   outTab: "chk" | "ir" | "xml";
-} = { ir: null, sourceText: "", check: null, xml: "", ids: null, selected: null, outTab: "chk" };
+  /** 最後に表示した結果（保存の対象） */
+  result: SavedResult | null;
+} = { ir: null, sourceText: "", check: null, xml: "", ids: null, selected: null, outTab: "chk", result: null };
 
 let viewer: NavigatedViewer | null = null;
 let ctl: AbortController | null = null;
-const samplePromise = getSample();
+const env = createEnvironment(__BUILD_TARGET__);
 const downloadsPromise = getDownloads();
+
+const exampleResult = (): SavedResult => ({ ir: EXAMPLE_IR, sourceText: SAMPLE_TEXT, label: "手で作った例", tier: "", seconds: null, promptVersion: PROMPT_VERSION });
 
 function getViewer(): NavigatedViewer {
   if (viewer) return viewer;
@@ -61,7 +67,9 @@ const updateCount = (): void => {
   $("count").textContent = `${sourceBox().value.length} 文字`;
 };
 
-async function render(ir: BusinessFlowIR, sourceText: string, meta: Meta): Promise<void> {
+async function render(result: SavedResult): Promise<void> {
+  const { ir, sourceText } = result;
+  state.result = result;
   state.ir = ir;
   state.sourceText = sourceText;
   state.selected = null;
@@ -84,7 +92,7 @@ async function render(ir: BusinessFlowIR, sourceText: string, meta: Meta): Promi
   } else {
     viewer?.clear();
   }
-  renderMetrics(meta);
+  renderMetrics(result);
   renderUnc();
   renderCheck();
   renderDetail();
@@ -223,7 +231,7 @@ function renderOut(): void {
   if (state.outTab === "xml") pre.textContent = state.xml || "（エラーのため XML はありません）";
 }
 
-function renderMetrics(meta: Meta): void {
+function renderMetrics(meta: SavedResult): void {
   const m = $("metrics");
   m.replaceChildren();
   const ir = state.ir;
@@ -237,6 +245,7 @@ function renderMetrics(meta: Meta): void {
   ];
   if (meta.seconds != null) items.push(["所要", `${meta.seconds.toFixed(1)} 秒`]);
   if (meta.tier) items.push(["モデル", meta.tier]);
+  if (meta.promptVersion && meta.promptVersion !== PROMPT_VERSION) items.push(["指示文", `v${meta.promptVersion}（今は v${PROMPT_VERSION}）`]);
   if (meta.label) items.push(["結果", meta.label]);
   for (const [k, v] of items) {
     const s = el("span");
@@ -320,8 +329,8 @@ async function runClaude(): Promise<void> {
     setStatus("文章を入れてください。", "bad");
     return;
   }
-  const sample = await samplePromise;
-  if (!sample) {
+  const structurer = await env.structurer;
+  if (!structurer) {
     setStatus("ここでは Claude を呼べません（claude.ai の Artifact として開いたときだけ使えます）。方式 A を使ってください。", "bad");
     return;
   }
@@ -332,15 +341,15 @@ async function runClaude(): Promise<void> {
   const t0 = performance.now();
   setStatus("Claude が考えています…（標準のモデルで 10〜60 秒ほど）");
   try {
-    const res = await sample(buildPrompt(text), {
-      modelTier: tier,
-      cache: false,
+    const res = await structurer.run(buildPrompt(text), {
+      tier,
       signal: ctl.signal,
-      onText: ({ text: t }) => setStatus(`受信中… ${t.length} 文字`),
+      onText: (t) => setStatus(`受信中… ${t.length} 文字`),
     });
     const seconds = (performance.now() - t0) / 1000;
     const ir = normalizeIr(extractJson(res.text));
-    await render(ir, text, { seconds, tier: res.modelTierApplied ?? tier, label: res.truncated ? "途中で切れた" : "" });
+    await render({ ir, sourceText: text, label: structurer.label + (res.truncated ? "・途中で切れた" : ""), tier: res.tier, seconds, promptVersion: PROMPT_VERSION });
+    persist();
     const bad = (state.check?.errors.length ?? 0) > 0;
     setStatus(bad ? "構造化しましたが、検証でエラーがありました。" : `構造化して図にしました（${seconds.toFixed(1)} 秒）。`, bad ? "bad" : "ok");
     setSrcTab(true);
@@ -368,7 +377,10 @@ function start(): void {
   $("version").textContent = `版 ${__COMMIT__}（${__BUILD_TARGET__}）・指示文 v${PROMPT_VERSION}`;
   sourceBox().value = SAMPLE_TEXT;
   updateCount();
-  sourceBox().addEventListener("input", updateCount);
+  sourceBox().addEventListener("input", () => {
+    updateCount();
+    persistSoon();
+  });
   $("tab-edit").addEventListener("click", () => setSrcTab(false));
   $("tab-link").addEventListener("click", () => setSrcTab(true));
   $("run").addEventListener("click", () => void runClaude());
@@ -376,7 +388,8 @@ function start(): void {
   $("loadExample").addEventListener("click", () => {
     sourceBox().value = SAMPLE_TEXT;
     updateCount();
-    void render(EXAMPLE_IR, SAMPLE_TEXT, { label: "手で作った例" }).then(() => {
+    void render(exampleResult()).then(() => {
+      persist();
       setStatus("例の結果を表示しました（Claude は呼んでいません）。");
       setSrcTab(true);
     });
@@ -384,7 +397,8 @@ function start(): void {
   $("loadPaste").addEventListener("click", () => {
     try {
       const ir = normalizeIr(extractJson($<HTMLTextAreaElement>("paste").value));
-      void render(ir, sourceBox().value, { label: "貼り付け（方式 A）" }).then(() => {
+      void render({ ir, sourceText: sourceBox().value, label: "貼り付け（方式 A）", tier: "", seconds: null, promptVersion: PROMPT_VERSION }).then(() => {
+        persist();
         setStatus("貼った JSON を読み込みました。", state.check?.errors.length ? "bad" : "ok");
         setSrcTab(true);
       });
@@ -422,13 +436,70 @@ function start(): void {
       }
     })();
   });
-  void samplePromise.then((s) => {
-    if (!s) setStatus("ここでは Claude を呼べません。「例の結果を表示」か方式 A を使ってください。");
+  void env.structurer.then((s) => {
+    if (s) return;
+    // Claude を呼べない環境（Web 版など）では、方式 A を最初から開いておく
+    for (const id of ["run", "tier", "tier-label"]) $(id).hidden = true;
+    $<HTMLDetailsElement>("modeA").open = true;
   });
   window.addEventListener("error", (e) => setStatus("スクリプトのエラー：" + e.message, "bad"));
-  render(EXAMPLE_IR, SAMPLE_TEXT, { label: "手で作った例" })
-    .then(() => setSrcTab(true))
-    .catch((e: unknown) => setStatus("図の表示で問題が起きました：" + (e instanceof Error ? e.message : String(e)), "bad"));
+  void restore();
+}
+
+// ---------- 保存（S2） ----------
+let store: StateStore | null = null;
+let write: ((data: Record<string, unknown>) => void) | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function setSaveState(msg: string, kind?: "bad"): void {
+  const s = $("saveState");
+  s.textContent = msg;
+  s.className = "note" + (kind ? " bad" : "");
+}
+
+/** いまの入力と結果を保存先へ書く */
+function persist(): void {
+  clearTimeout(timer);
+  if (!write) return;
+  write(toSaved(sourceBox().value, state.result, new Date().toISOString()));
+}
+
+/** 打っている間は書かず、止まってから 1 回だけ書く */
+function persistSoon(): void {
+  clearTimeout(timer);
+  timer = setTimeout(persist, 800);
+}
+
+async function restore(): Promise<void> {
+  store = await env.store;
+  const label = `保存先：${store.label}`;
+  setSaveState(label);
+  let saved = null;
+  try {
+    saved = parseSaved(await store.load());
+  } catch {
+    setSaveState(`${label}。保存してある物を読めませんでした。`, "bad");
+  }
+  // 保存できない環境では書かない（「保存しました」と出さない）
+  write = store.kind === "none" ? null : serialWriter(store, (ok) => {
+    if (ok) setSaveState(`${label}。${new Date().toLocaleTimeString("ja-JP")} に保存しました。`);
+    else setSaveState(`${label}。保存できませんでした。`, "bad");
+  });
+  try {
+    if (saved) {
+      sourceBox().value = saved.sourceText;
+      updateCount();
+      await render(saved.result ?? exampleResult());
+      setStatus(`保存してあった入力${saved.result ? "と結果" : ""}を読み込みました。`);
+    } else {
+      await render(exampleResult());
+    }
+    // 結果を作った後に文章を書き換えていたときは、続きを書けるよう「編集」を開く（「根拠を見る」は結果を作ったときの文章を出すため）
+    const editing = saved != null && (!saved.result || saved.sourceText !== saved.result.sourceText);
+    setSrcTab(!editing);
+  } catch (e) {
+    setStatus("図の表示で問題が起きました：" + (e instanceof Error ? e.message : String(e)), "bad");
+  }
 }
 
 start();
