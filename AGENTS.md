@@ -39,7 +39,9 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 ## 7. 確定している決定（抜粋。詳細は要件資料 §16）
 
 - AI の連携：Artifact では方式 B（ページから Claude を呼ぶ。API キーなし）。それ以外では方式 A（依頼文のコピーと JSON の受け渡し）
-- プールは 1 つ、担当はレーン（K-7 の前提）。`sourceQuote` は原文との部分一致で検証する。応答に `sourceText` を含めない
+- 構造化は IR 経由（K-3）。XML 直接生成は PoC の期間中は扱わない（S3 の比較の仕組みと XML 用の指示文は記録として残し、手を入れない）
+- プールは 1 つ、担当はレーン。外部の相手は別プール（中身なし）とメッセージフローで表す（K-7、案③）。分岐とのやり取り、開始イベントから送る、終了イベントで受け取る形は描かずに警告する
+- `sourceQuote` は原文との部分一致で検証する。応答に `sourceText` を含めない
 - 構造化の指示文の正は `docs/prompt/`（K-11）
 - アプリは外部と通信しない。入力値は HTML として挿入しない（ESLint で禁止している）
 - 保存は差し替え口を通す。Artifact 版は db（本人だけの場所）、Web 版は名前空間つきの localStorage。localStorage は `src/app/storage-local.ts` でだけ使う
