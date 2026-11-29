@@ -480,7 +480,8 @@ async function restore(): Promise<void> {
   } catch {
     setSaveState(`${label}。保存してある物を読めませんでした。`, "bad");
   }
-  write = serialWriter(store, (ok) => {
+  // 保存できない環境では書かない（「保存しました」と出さない）
+  write = store.kind === "none" ? null : serialWriter(store, (ok) => {
     if (ok) setSaveState(`${label}。${new Date().toLocaleTimeString("ja-JP")} に保存しました。`);
     else setSaveState(`${label}。保存できませんでした。`, "bad");
   });
@@ -493,7 +494,9 @@ async function restore(): Promise<void> {
     } else {
       await render(exampleResult());
     }
-    setSrcTab(true);
+    // 結果を作った後に文章を書き換えていたときは、続きを書けるよう「編集」を開く（「根拠を見る」は結果を作ったときの文章を出すため）
+    const editing = saved != null && (!saved.result || saved.sourceText !== saved.result.sourceText);
+    setSrcTab(!editing);
   } catch (e) {
     setStatus("図の表示で問題が起きました：" + (e instanceof Error ? e.message : String(e)), "bad");
   }
