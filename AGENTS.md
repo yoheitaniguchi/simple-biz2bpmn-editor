@@ -1,4 +1,4 @@
-# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S2 時点の最小版）
+# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S3 時点の最小版）
 
 このファイルは、このリポジトリで作業するすべての AI（Claude Code、ムー〔Muse〕、Gemini など）への共通ルールです。
 taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリの実態に合わせて作り直しています（要件資料 §15.2）。足りない項目は、試し運転の振り返り（要件資料 §15.3）で見直します。
@@ -48,9 +48,9 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て、保存する中身の形。テストを必ず付ける |
-| `src/app/` | 環境ごとの差し替え口：AI の呼び出し口（`ai.ts`）と保存先（`storage*.ts`）。選ぶのは `env.ts`（設計は `docs/design/s2-storage-and-ai.md`） |
-| `src/main.ts` | 画面 |
+| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て、保存する中身の形、方式の比較（S3：XML の読み込み、崩れの判定、物差しとまとめ）。テストを必ず付ける |
+| `src/app/` | 環境ごとの差し替え口：AI の呼び出し口（`ai.ts`）、保存先（`storage*.ts`）、比較の記録の置き場所（`runlog.ts`）。選ぶのは `env.ts`（設計は `docs/design/`） |
+| `src/main.ts`、`src/benchView.ts` | 画面（`benchView.ts` は方式の比較の欄） |
 | `docs/prompt/` | 構造化の指示文 |
 | `scripts/` | ビルド用のスクリプト（Artifact 用の 1 ファイル化） |
 

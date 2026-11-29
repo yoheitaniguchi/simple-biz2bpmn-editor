@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 /* 作業台のレイアウト：左に原文、中央に図、右に詳細。下に不明点と検証結果 */
 :root {
   --bg: #f6f7f9;
@@ -96,3 +97,13 @@ pre.out { font-family: var(--mono); font-size: 12px; background: var(--bg); bord
 .djs-element.is-selected .djs-visual > :first-child { stroke: #1f5fbf !important; stroke-width: 3px !important; }
 .djs-element.is-selected.is-inferred .djs-visual > :first-child { fill: #fff3df !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* S3：方式の比較 */
+.bench-panel { margin-top: 12px; }
+.bench-panel label { font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+#b-reps { width: 4em; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.table-wrap { overflow-x: auto; max-width: 100%; }
+table.bench { border-collapse: collapse; font-size: 12px; width: 100%; }
+table.bench th, table.bench td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; white-space: nowrap; }
+table.bench th { color: var(--muted); font-weight: 600; }
+table.bench tr.warn td { background: var(--warn-soft); }

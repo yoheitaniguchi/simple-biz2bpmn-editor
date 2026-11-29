@@ -11,12 +11,14 @@ import { normalizeIr } from "./core/normalize";
 import { validate, type ValidationResult } from "./core/validate";
 import { layout } from "./core/layout";
 import { toBpmnXml } from "./core/bpmnXml";
-import { buildPrompt, PROMPT_VERSION } from "./core/prompt";
+import { buildPrompt, METHOD_JA, PROMPT_VERSION } from "./core/prompt";
 import { EXAMPLE_IR, SAMPLE_TEXT } from "./core/example";
 import { parseSaved, toSaved, type SavedResult } from "./core/saved";
 import { getDownloads, isSampleError, type ModelTier } from "./app/claude";
 import { createEnvironment } from "./app/env";
 import { serialWriter, type StateStore } from "./app/storage";
+import { setupBench } from "./benchView";
+import { tierJa } from "./core/bench";
 type Canvas = { zoom(v: string, c?: string): void; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
 type ElementRegistry = { get(id: string): unknown };
 type EventBus = { on(ev: string, fn: (e: { element?: { businessObject?: { id?: string } } }) => void): void };
@@ -67,7 +69,11 @@ const updateCount = (): void => {
   $("count").textContent = `${sourceBox().value.length} 文字`;
 };
 
-async function render(result: SavedResult): Promise<void> {
+/**
+ * 結果を表示する。viewXml を渡すと、IR から作らずにその XML をそのまま描く（S3 の「XML 直接（座標つき）」用。
+ * その XML の要素の id は IR の id と同じ前提）
+ */
+async function render(result: SavedResult, viewXml?: string): Promise<void> {
   const { ir, sourceText } = result;
   state.result = result;
   state.ir = ir;
@@ -78,15 +84,21 @@ async function render(result: SavedResult): Promise<void> {
   state.xml = "";
   state.ids = null;
   if (!check.errors.length) {
-    const r = toBpmnXml(ir, layout(ir));
-    state.xml = r.xml;
-    state.ids = r.ids;
+    if (viewXml) {
+      state.xml = viewXml;
+      state.ids = new Map([...ir.nodes.map((n): [string, string] => [`n:${n.id}`, n.id]), ...ir.flows.map((f): [string, string] => [`f:${f.id}`, f.id])]);
+    } else {
+      const r = toBpmnXml(ir, layout(ir));
+      state.xml = r.xml;
+      state.ids = r.ids;
+    }
     try {
       const v = getViewer();
       await v.importXML(state.xml);
       v.get<Canvas>("canvas").zoom("fit-viewport", "auto");
       refreshMarkers();
     } catch (e) {
+      viewer?.clear();
       check.errors.push("図を描けませんでした：" + (e instanceof Error ? e.message : String(e)));
     }
   } else {
@@ -245,7 +257,10 @@ function renderMetrics(meta: SavedResult): void {
   ];
   if (meta.seconds != null) items.push(["所要", `${meta.seconds.toFixed(1)} 秒`]);
   if (meta.tier) items.push(["モデル", meta.tier]);
-  if (meta.promptVersion && meta.promptVersion !== PROMPT_VERSION) items.push(["指示文", `v${meta.promptVersion}（今は v${PROMPT_VERSION}）`]);
+  if (meta.promptVersion && meta.promptVersion !== PROMPT_VERSION) {
+    const pv = /^\d+$/.test(meta.promptVersion) ? `v${meta.promptVersion}（今は v${PROMPT_VERSION}）` : meta.promptVersion;
+    items.push(["指示文", pv]);
+  }
   if (meta.label) items.push(["結果", meta.label]);
   for (const [k, v] of items) {
     const s = el("span");
@@ -322,6 +337,14 @@ const ERR_JA: Record<string, string> = {
   empty_completion: "Claude から応答がありませんでした。",
   upstream_error: "通信に失敗しました。もう一度試してください。",
 };
+
+/** Claude の呼び出しの失敗を画面の言葉にする。止めたときは null。利用の上限などは、続けても無駄なので stopAll */
+function describeError(e: unknown): { message: string; stopAll: boolean } | null {
+  if (isSampleError(e) && e.code === "cancelled") return null;
+  const message = (isSampleError(e) && ERR_JA[e.code]) || (e instanceof Error ? e.message : "失敗しました。");
+  const stopAll = isSampleError(e) && ["not_granted", "sampling_disabled", "rate_limited", "session_expired"].includes(e.code);
+  return { message, stopAll };
+}
 
 async function runClaude(): Promise<void> {
   const text = sourceBox().value.trim();
@@ -436,8 +459,39 @@ function start(): void {
       }
     })();
   });
-  void env.structurer.then((s) => {
-    if (s) return;
+  void env.structurer.then(async (s) => {
+    if (s) {
+      // S3：方式の比較は、Claude を呼べるとき（Artifact 版）だけ出す
+      setupBench({
+        structurer: s,
+        runLog: await env.runLog,
+        show: async (ev, rec, sourceText) => {
+          if (!ev.ir) return;
+          // 打ちかけの保存が、比較の記録の内容で走らないようにする
+          clearTimeout(timer);
+          sourceBox().value = sourceText;
+          updateCount();
+          const label = `比較：${METHOD_JA[rec.method]}・${tierJa(rec.tierRequested)}`;
+          await render({ ir: ev.ir, sourceText, label, tier: rec.tierApplied, seconds: rec.seconds, promptVersion: rec.promptVersion }, rec.method === "xml-di" && ev.xml ? ev.xml : undefined);
+          setSrcTab(true);
+          setStatus(`比較の記録を表示しました（${label}）。保存はしていません。`);
+        },
+        setStatus,
+        copy,
+        save: async (filename, data) => {
+          const dl = await downloadsPromise;
+          if (!dl) return copy(data, "記録の JSON をコピーしました（このページでは保存できないため）。");
+          try {
+            await dl.save({ filename, data });
+            setStatus("保存しました。", "ok");
+          } catch {
+            setStatus("保存しませんでした。");
+          }
+        },
+        describeError,
+      });
+      return;
+    }
     // Claude を呼べない環境（Web 版など）では、方式 A を最初から開いておく
     for (const id of ["run", "tier", "tier-label"]) $(id).hidden = true;
     $<HTMLDetailsElement>("modeA").open = true;
