@@ -1,4 +1,4 @@
-# AGENTS.md — simple-biz2bpmn-editor 共通ルール（運用一式の最小版）
+# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S1 時点の最小版）
 
 このファイルは、このリポジトリで作業するすべての AI（Claude Code、ムー〔Muse〕、Gemini など）への共通ルールです。
 taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリの実態に合わせて作り直しています（要件資料 §15.2）。足りない項目は、試し運転の振り返り（要件資料 §15.3）で見直します。
@@ -28,7 +28,7 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 
 ## 5. 完了条件（Definition of Done）
 
-コミット前に次をすべて通す：`npm run lint`、`npm run typecheck`、`npm test`、`npm run build`（ビルドのスクリプトが増えたら、それも通す）。CI の必須チェック 4 件（test、dependency-audit、secret-scan、build）が通る状態にする。
+コミット前に次をすべて通す：`npm run lint`、`npm run typecheck`、`npm test`、`npm run build`、`npm run build:artifact`。CI の必須チェック 4 件（test、dependency-audit、secret-scan、build）が通る状態にする。
 
 ## 6. 引き継ぎ
 
@@ -47,9 +47,11 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 
 | 場所 | 中身 |
 |---|---|
-| `src/` | アプリ（今は雛形だけ。中身は S1〔Issue #2〕で入れる）。環境に依存しない部分と、環境ごとの差し替え口を分けて置く |
-| `docs/` | 要件資料、引き継ぎ文書など |
-| `.github/workflows/` | CI 4 件と PR プレビュー |
+| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て。テストを必ず付ける |
+| `src/app/` | 環境ごとの差し替え口（今は Claude Artifact のランタイムへの入り口だけ） |
+| `src/main.ts` | 画面 |
+| `docs/prompt/` | 構造化の指示文 |
+| `scripts/` | ビルド用のスクリプト（Artifact 用の 1 ファイル化） |
 
 ## 9. 言葉
 
