@@ -9,16 +9,14 @@ import type { BusinessFlowIR } from "./core/ir";
 import { extractJson } from "./core/extractJson";
 import { normalizeIr } from "./core/normalize";
 import { validate, type ValidationResult } from "./core/validate";
-import { layout } from "./core/layout";
-import { toBpmnXml } from "./core/bpmnXml";
+import { contactText, drawFlow, type ExternalCheck, type ExternalPart } from "./core/externals";
 import { buildPrompt, METHOD_JA, PROMPT_VERSION } from "./core/prompt";
-import { EXAMPLE_IR, SAMPLE_TEXT } from "./core/example";
+import { EXAMPLE_EXT_IR, SAMPLE_TEXT } from "./core/example";
 import { parseSaved, toSaved, type SavedResult } from "./core/saved";
 import { getDownloads, isSampleError, type ModelTier } from "./app/claude";
 import { createEnvironment } from "./app/env";
 import { serialWriter, type StateStore } from "./app/storage";
 import { setupBench } from "./benchView";
-import { setupExternals } from "./externalsView";
 import { tierJa } from "./core/bench";
 type Canvas = { zoom(v: string, c?: string): void; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
 type ElementRegistry = { get(id: string): unknown };
@@ -40,20 +38,28 @@ const state: {
   outTab: "chk" | "ir" | "xml";
   /** 最後に表示した結果（保存の対象） */
   result: SavedResult | null;
-} = { ir: null, sourceText: "", check: null, xml: "", ids: null, selected: null, outTab: "chk", result: null };
+  /** 外部の相手とやり取りの検証（K-7） */
+  ext: ExternalCheck | null;
+  /** 図に描き足した外部の要素。キーは XML の id */
+  parts: Map<string, ExternalPart>;
+} = { ir: null, sourceText: "", check: null, xml: "", ids: null, selected: null, outTab: "chk", result: null, ext: null, parts: new Map() };
+
+// 選択の id：社内の要素は IR のノード id、外部のプールとメッセージフローは「@」＋ XML の id（IR の id は英小文字・数字・ハイフンなので重ならない）
+const PART = "@";
 
 let viewer: NavigatedViewer | null = null;
 let ctl: AbortController | null = null;
 const env = createEnvironment(__BUILD_TARGET__);
 const downloadsPromise = getDownloads();
 
-const exampleResult = (): SavedResult => ({ ir: EXAMPLE_IR, sourceText: SAMPLE_TEXT, label: "手で作った例", tier: "", seconds: null, promptVersion: PROMPT_VERSION });
+const exampleResult = (): SavedResult => ({ ir: EXAMPLE_EXT_IR, sourceText: SAMPLE_TEXT, label: "手で作った例", tier: "", seconds: null, promptVersion: PROMPT_VERSION });
 
 function getViewer(): NavigatedViewer {
   if (viewer) return viewer;
   viewer = new NavigatedViewer({ container: $("canvas") });
   viewer.get<EventBus>("eventBus").on("element.click", (e) => {
     const xmlId = e.element?.businessObject?.id;
+    if (xmlId && state.parts.has(xmlId)) return select(PART + xmlId);
     const hit = xmlId && state.ids ? [...state.ids.entries()].find(([k, v]) => v === xmlId && k.startsWith("n:")) : undefined;
     select(hit ? hit[0].slice(2) : null);
   });
@@ -84,14 +90,20 @@ async function render(result: SavedResult, viewXml?: string): Promise<void> {
   state.check = check;
   state.xml = "";
   state.ids = null;
+  state.ext = null;
+  state.parts = new Map();
   if (!check.errors.length) {
     if (viewXml) {
       state.xml = viewXml;
       state.ids = new Map([...ir.nodes.map((n): [string, string] => [`n:${n.id}`, n.id]), ...ir.flows.map((f): [string, string] => [`f:${f.id}`, f.id])]);
     } else {
-      const r = toBpmnXml(ir, layout(ir));
+      // 外部の相手は別プール＋メッセージフローで描く（K-7）。その検証の警告も検証結果に並べる
+      const r = drawFlow(ir, sourceText);
       state.xml = r.xml;
       state.ids = r.ids;
+      state.ext = r.check;
+      state.parts = r.parts;
+      check.warnings.push(...r.check.warnings);
     }
     try {
       const v = getViewer();
@@ -125,6 +137,12 @@ function refreshMarkers(): void {
     if (state.check.issueNodes.has(n.id)) canvas.addMarker(id, "has-issue");
     if (state.selected === n.id) canvas.addMarker(id, "is-selected");
   }
+  for (const [id, part] of state.parts) {
+    if (!reg.get(id)) continue;
+    for (const c of ["has-issue", "is-selected"]) canvas.removeMarker(id, c);
+    if (part.kind === "contact" && state.ext?.issueContacts.has(part.contact)) canvas.addMarker(id, "has-issue");
+    if (state.selected === PART + id) canvas.addMarker(id, "is-selected");
+  }
 }
 
 function select(nodeId: string | null): void {
@@ -145,10 +163,36 @@ const KIND_JA: Record<string, string> = { start: "開始", end: "終了", task: 
 const UNC_JA: Record<string, string> = { missing: "記述なし", ambiguous: "曖昧", inferred: "推定", contradiction: "矛盾", "missing-link": "つながりなし" };
 const EMPTY_DETAIL = "図の要素か、原文の黄色い箇所を選ぶと、説明と根拠が出ます。";
 
+/** 外部のプールかメッセージフローを選んだときの詳細 */
+function renderPartDetail(d: HTMLElement, ir: BusinessFlowIR, part: ExternalPart): void {
+  const dl = el("dl");
+  const add = (k: string, v: string): void => {
+    if (v) dl.append(el("dt", undefined, k), el("dd", undefined, v));
+  };
+  const externals = state.ext?.externals ?? [];
+  const nodeName = (id: string): string => ir.nodes.find((x) => x.id === id)?.name ?? id;
+  const head = el("div", "row");
+  if (part.kind === "external") {
+    head.append(el("strong", undefined, part.external.name || part.external.id), chip("外部の相手", "kind"));
+    const mine = (state.ext?.contacts ?? []).filter((c) => c.externalId === part.external.id);
+    add("やり取り", mine.map((c) => `${nodeName(c.nodeId)}（${contactText(c, externals)}）`).join("、"));
+  } else {
+    const c = part.contact;
+    head.append(el("strong", undefined, contactText(c, externals)), chip("やり取り", "kind"));
+    if (state.ext?.issueContacts.has(c)) head.append(chip("根拠を確認", "err"));
+    add("社内の要素", nodeName(c.nodeId));
+    add("向き", c.direction === "send" ? "社内から相手へ送る" : "相手から社内が受け取る");
+    add("原文の根拠", c.sourceQuote ? `「${c.sourceQuote}」` : "");
+  }
+  d.append(head, dl);
+}
+
 function renderDetail(): void {
   const d = $("detail");
   d.replaceChildren();
   const ir = state.ir;
+  const part = state.selected?.startsWith(PART) ? state.parts.get(state.selected.slice(PART.length)) : undefined;
+  if (ir && part) return renderPartDetail(d, ir, part);
   const n = ir?.nodes.find((x) => x.id === state.selected);
   if (!ir || !n || !state.check) {
     d.append(el("p", "empty", EMPTY_DETAIL));
@@ -256,6 +300,7 @@ function renderMetrics(meta: SavedResult): void {
     ["推定", ir.nodes.filter((n) => n.inferred).length],
     ["不明点", ir.uncertainties.length],
   ];
+  if (state.ext && (state.ext.externals.length || state.ext.contacts.length)) items.push(["外部の相手", state.ext.externals.length], ["やり取り", state.ext.contacts.length]);
   if (meta.seconds != null) items.push(["所要", `${meta.seconds.toFixed(1)} 秒`]);
   if (meta.tier) items.push(["モデル", meta.tier]);
   if (meta.promptVersion && meta.promptVersion !== PROMPT_VERSION) {
@@ -278,6 +323,13 @@ function quoteRanges(text: string, ir: BusinessFlowIR): { a: number; b: number; 
     if (!q) continue;
     const i = text.indexOf(q);
     if (i >= 0) ranges.push({ a: i, b: i + q.length, id: n.id });
+  }
+  // やり取り（メッセージフロー）の根拠。社内の要素の根拠と重なるときは、先に見つかった長い方を出す
+  for (const [xmlId, part] of state.parts) {
+    if (part.kind !== "contact") continue;
+    const q = part.contact.sourceQuote.trim();
+    const i = q ? text.indexOf(q) : -1;
+    if (i >= 0) ranges.push({ a: i, b: i + q.length, id: PART + xmlId });
   }
   ranges.sort((x, y) => x.a - y.a || y.b - x.b);
   const out: typeof ranges = [];
@@ -305,7 +357,8 @@ function renderSrcView(): void {
     if (r.a > pos) v.append(text.slice(pos, r.a));
     const s = el("span", "q" + (state.selected === r.id ? " on" : ""), text.slice(r.a, r.b));
     s.tabIndex = 0;
-    s.title = ir.nodes.find((n) => n.id === r.id)?.name ?? "";
+    const part = r.id.startsWith(PART) ? state.parts.get(r.id.slice(PART.length)) : undefined;
+    s.title = part?.kind === "contact" ? contactText(part.contact, state.ext?.externals ?? []) : (ir.nodes.find((n) => n.id === r.id)?.name ?? "");
     s.addEventListener("click", () => select(r.id));
     s.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -461,7 +514,6 @@ function start(): void {
     })();
   });
   void env.structurer.then(async (s) => {
-    setupExternals({ structurer: s, getSource: () => sourceBox().value, getTier: () => $<HTMLSelectElement>("tier").value as ModelTier, describeError });
     if (s) {
       // S3：方式の比較は、Claude を呼べるとき（Artifact 版）だけ出す
       setupBench({

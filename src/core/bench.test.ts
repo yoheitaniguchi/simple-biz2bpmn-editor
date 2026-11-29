@@ -176,7 +176,7 @@ describe("指示文（S3 の方式ごと）", () => {
     }
     expect(x).toContain("図の座標（bpmndi:BPMNDiagram）は書かない");
     expect(d).toContain("bpmndi:BPMNShape");
-    expect([promptVersionOf("ir"), promptVersionOf("xml"), promptVersionOf("xml-di")]).toEqual(["1", "xml-1", "xml-1-di"]);
+    expect([promptVersionOf("ir"), promptVersionOf("xml"), promptVersionOf("xml-di")]).toEqual(["2", "xml-1", "xml-1-di"]);
   });
   it("サンプルは 3 件で、分岐・合流・差し戻しをそれぞれ求める", () => {
     expect(BENCH_SAMPLES.map((s) => s.id)).toEqual(["branch", "merge", "loop"]);

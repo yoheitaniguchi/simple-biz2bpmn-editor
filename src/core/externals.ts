@@ -1,6 +1,7 @@
 import { CONTACT_DIRECTIONS, type BusinessFlowIR, type Contact, type External } from "./ir";
 import { COLW, ROWH, layout, type Layout, type Point, type Shape } from "./layout";
 import { quoteExists } from "./validate";
+import { toBpmnXml } from "./bpmnXml";
 
 // S4（V-8）：外部の相手（顧客・配送業者・仕入先など）を図に表す 3 つの案。
 // ① note＝要素に注記を付ける、② lane＝同じプールに相手のレーンを足す、③ pool＝相手ごとの別プール（中身なし）とメッセージフロー。
@@ -16,6 +17,8 @@ export const EXTERNAL_STYLE_JA: Record<ExternalStyle, string> = {
 
 export type ExternalCheck = {
   warnings: string[];
+  /** 根拠の引用が無い、または原文に見つからないやり取り */
+  issueContacts: Set<Contact>;
   /** 図に描けるやり取り（参照先がそろっているもの） */
   contacts: Contact[];
   externals: External[];
@@ -54,6 +57,7 @@ export function checkExternals(ir: BusinessFlowIR, sourceText: string): External
     if (e.name && actorNames.has(e.name)) warnings.push(`「${e.name}」が担当と外部の相手の両方にあります。`);
   }
   const contacts: Contact[] = [];
+  const issueContacts = new Set<Contact>();
   for (const c of ir.contacts ?? []) {
     const what = `やり取り「${c.label || "名前なし"}」`;
     const kind = kindOf.get(c.nodeId);
@@ -62,11 +66,16 @@ export function checkExternals(ir: BusinessFlowIR, sourceText: string): External
     else if (!(CONTACT_DIRECTIONS as readonly string[]).includes(c.direction)) warnings.push(`${what}の向き「${c.direction}」は扱えません（send か receive）。`);
     else if (!contactAllowed(kind, c.direction)) warnings.push(`${what}は、${KIND_JA[kind] ?? kind}${c.direction === "send" ? "から送る" : "で受け取る"}形になっていて、BPMN では描けません（描きません）。`);
     else contacts.push(c);
-    if (!c.sourceQuote.trim()) warnings.push(`${what}に根拠の引用がありません。`);
-    else if (!quoteExists(c.sourceQuote, sourceText)) warnings.push(`${what}の根拠の引用「${c.sourceQuote}」が原文に見つかりません。`);
+    if (!c.sourceQuote.trim()) {
+      warnings.push(`${what}に根拠の引用がありません。`);
+      issueContacts.add(c);
+    } else if (!quoteExists(c.sourceQuote, sourceText)) {
+      warnings.push(`${what}の根拠の引用「${c.sourceQuote}」が原文に見つかりません（言い換えや創作の可能性）。`);
+      issueContacts.add(c);
+    }
   }
   for (const e of externals) if (!contacts.some((c) => c.externalId === e.id)) warnings.push(`外部の相手「${e.name || e.id}」とのやり取りがありません。`);
-  return { warnings, contacts, externals };
+  return { warnings, issueContacts, contacts, externals };
 }
 
 /** やり取りを、相手の名前つきの短い文にする（例：「顧客へ：完了連絡」） */
@@ -256,4 +265,25 @@ function route(s: Shape, toX: number, toY: number, obstacles: Box[], target: Box
     }
   }
   return [[x0, y0], [wide ? x0 : toX, toY]];
+}
+
+// ---------- 主の図（K-7：案③で確定） ----------
+
+/** 図に描き足した外部の要素。キーは XML の id（Participant_ext_n、Msg_n） */
+export type ExternalPart = { kind: "external"; external: External } | { kind: "contact"; contact: Contact };
+
+/**
+ * 主の図を描く：社内の流れ（プール 1 つ、担当はレーン）に、外部の相手を別プール＋メッセージフローで描き足す（K-7）。
+ * 外部の相手もやり取りも無い IR（指示文 v1 の結果など）からは、toBpmnXml(ir, layout(ir)) と同じ XML になる
+ */
+export function drawFlow(ir: BusinessFlowIR, sourceText: string): { xml: string; ids: Map<string, string>; check: ExternalCheck; parts: Map<string, ExternalPart> } {
+  const check = checkExternals(ir, sourceText);
+  const { lay, ext } = layoutWithExternals(ir, "pool", check);
+  const { xml, ids } = toBpmnXml(ir, lay, ext);
+  const parts = new Map<string, ExternalPart>();
+  if (ext.style === "pool") {
+    ext.pools.forEach((p, i) => parts.set(`Participant_ext_${i + 1}`, { kind: "external", external: p.external }));
+    ext.links.forEach((m, i) => parts.set(`Msg_${i + 1}`, { kind: "contact", contact: m.contact }));
+  }
+  return { xml, ids, check, parts };
 }
