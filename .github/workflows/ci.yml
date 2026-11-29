@@ -71,16 +71,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Web 版（GitHub Pages など）のビルド
+      - name: ビルド
         run: npm run build
-      - name: Artifact 版（1 ファイルの HTML）のビルド
-        run: npm run build:artifact
-        env:
-          # PR のビルドは GITHUB_SHA がマージ用のコミットになるため、PR の先頭のコミットを使う
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Artifact へ公開するファイルを、ジョブの成果物として残す（公開そのものは Claude のセッションが行う。docs/artifact-publish.md）
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: artifact-html
-          path: dist-artifact/artifact.html
-          retention-days: 7

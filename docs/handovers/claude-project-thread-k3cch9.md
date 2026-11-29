@@ -1,32 +1,23 @@
-# 引き継ぎ：claude/project-thread-k3cch9（S1／V-1、Issue #2）
+# 引き継ぎ：claude/project-thread-k3cch9（運用一式、Issue #4）
 
 ## 現在のステータス
 
-- [x] Vite + TypeScript の雛形、ESLint、Vitest
-- [x] 試作を `src/core/`（検証・配置・XML 生成・指示文）と `src/main.ts`（画面）に分けて移した。テスト 25 件
-- [x] 指示文を `docs/prompt/structuring-v1.md` に置き、ビルドで取り込む
-- [x] Artifact 用の 1 ファイルのビルド（`npm run build:artifact` → `dist-artifact/artifact.html`）
-- [x] 画面にコミット番号を出す
-- [x] CI 4 件と PR プレビュー（taskmanagement_tool_poc を踏襲）
-- [x] AGENTS.md、CLAUDE.md、README、公開の手順（`docs/artifact-publish.md`）
-- [x] きれいな clone（3bd0dda）から Artifact を同じ URL で更新した（2026-11-29、版 3）
-- [ ] 発注者による claude.ai 上での確認（「構造化する」まで）
+- [x] AGENTS.md、CLAUDE.md、README（タスク管理ツールの AGENTS.md v0.2 を踏襲した最小版）
+- [x] CI 4 件（test／dependency-audit／secret-scan／build）と PR プレビュー（タスク管理ツールの ci.yml・pr-preview.yml を踏襲）
+- [x] Vite + TypeScript の雛形（中身のない最小のページ）、ESLint、Vitest
 - [ ] GitHub 側の設定（発注者の作業）：main のルールセットの必須チェック 4 件、GitHub Pages を gh-pages ブランチから配信
 
 ## 設計上の決定と理由
 
-- **React はまだ使わない。** S1 の目的は V-1（反映の手順）で、画面は試作をそのまま移せば足りるため。React 化は S2 以降で判断する（要件資料 §8.1 は React を想定している）
-- **bpmn-js はビルドで同梱する。** 試作の初版で、CDN からの読み込みが Artifact 上で動かなかったため（Issue #1 の K-2 の 2）
-- **Artifact 用は中身だけの HTML にする。** Artifact は公開時に `<!doctype>`・`<html>`・`<head>`・`<body>` を付けるため。`scripts/inline-artifact-lib.mjs`
-- **Google Fonts は使わない。** 外部と通信しない方針に合わせ、システムの書体にした（試作は Google Fonts を使っていた）
-- **保存はまだしない。** 保存は S2 の「保存先の差し替え口」で入れる。ESLint で localStorage などを禁じている
+- **K-15（2026-11-29 発注者）により、運用一式を S1 から分けた。** もとは PR #3 に S1 と一緒に入れていた。S1 の中身はブランチ `claude/s1-artifact-publish` に移し、本 PR のマージ後に別の PR で出す
+- **テストがまだないので、Vitest は `passWithNoTests` にした。** S1 でテストが入ったら外してよい
+- **React はまだ入れない。** 入れるかは S1 以降で判断する（要件資料 §8.1 は React を想定）
+- **ESLint で、通信・保存（localStorage など）・HTML の挿入を禁じている。** 外部と通信しない方針と、保存の入口を後で 1 か所にするため
 
 ## 変更した主要ファイル
 
-`src/core/*`、`src/main.ts`、`src/app/*`、`index.html`、`vite.config.ts`、`scripts/inline-artifact*.mjs`、`docs/prompt/*`、`docs/artifact-publish.md`、`.github/workflows/*`、`AGENTS.md`、`CLAUDE.md`、`README.md`
+`AGENTS.md`、`CLAUDE.md`、`README.md`、`.github/workflows/*`、`package.json`、`eslint.config.js`、`tsconfig.json`、`vite.config.ts`、`index.html`、`src/main.ts`
 
 ## 未解決の課題・注意点
 
-- Artifact へ Claude 以外から公開する手段は不明。今は Claude のセッションが公開する
-- CDN からの読み込みが動かなかった原因は不明
-- AGENTS.md は最小版。詳細ルール（`docs/ai/`）と `.agents/rules/` はまだない
+- AGENTS.md は最小版。詳細ルール（`docs/ai/`）と `.agents/rules/` はまだない。試し運転の振り返り（要件資料 §15.3）で見直す

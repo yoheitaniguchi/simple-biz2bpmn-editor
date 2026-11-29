@@ -6,14 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "build:artifact": "tsc && vite build --mode artifact && node scripts/inline-artifact.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint ."
-  },
-  "dependencies": {
-    "bpmn-js": "18.31.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
