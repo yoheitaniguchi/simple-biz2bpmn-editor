@@ -9,7 +9,7 @@ import type { BusinessFlowIR } from "./core/ir";
 import { extractJson } from "./core/extractJson";
 import { normalizeIr } from "./core/normalize";
 import { validate, type ValidationResult } from "./core/validate";
-import { contactText, drawFlow, type ExternalCheck, type ExternalPart } from "./core/externals";
+import { checkExternals, contactText, drawFlow, type ExternalCheck, type ExternalPart } from "./core/externals";
 import { buildPrompt, METHOD_JA, PROMPT_VERSION } from "./core/prompt";
 import { EXAMPLE_EXT_IR, SAMPLE_TEXT } from "./core/example";
 import { parseSaved, toSaved, type SavedResult } from "./core/saved";
@@ -92,18 +92,21 @@ async function render(result: SavedResult, viewXml?: string): Promise<void> {
   state.ids = null;
   state.ext = null;
   state.parts = new Map();
+  // 外部の相手の検証は配置に依らないので、社内の流れにエラーがあっても行い、警告を検証結果に並べる（K-7）
+  if (!viewXml) {
+    state.ext = checkExternals(ir, sourceText);
+    check.warnings.push(...state.ext.warnings);
+  }
   if (!check.errors.length) {
     if (viewXml) {
       state.xml = viewXml;
       state.ids = new Map([...ir.nodes.map((n): [string, string] => [`n:${n.id}`, n.id]), ...ir.flows.map((f): [string, string] => [`f:${f.id}`, f.id])]);
     } else {
-      // 外部の相手は別プール＋メッセージフローで描く（K-7）。その検証の警告も検証結果に並べる
+      // 外部の相手は別プール＋メッセージフローで描く（K-7）
       const r = drawFlow(ir, sourceText);
       state.xml = r.xml;
       state.ids = r.ids;
-      state.ext = r.check;
       state.parts = r.parts;
-      check.warnings.push(...r.check.warnings);
     }
     try {
       const v = getViewer();
@@ -182,7 +185,7 @@ function renderPartDetail(d: HTMLElement, ir: BusinessFlowIR, part: ExternalPart
     if (state.ext?.issueContacts.has(c)) head.append(chip("根拠を確認", "err"));
     add("社内の要素", nodeName(c.nodeId));
     add("向き", c.direction === "send" ? "社内から相手へ送る" : "相手から社内が受け取る");
-    add("原文の根拠", c.sourceQuote ? `「${c.sourceQuote}」` : "");
+    add("原文の根拠", c.sourceQuote.trim() ? `「${c.sourceQuote}」` : "");
   }
   d.append(head, dl);
 }
@@ -214,7 +217,7 @@ function renderDetail(): void {
     const outs = ir.flows.filter((f) => f.from === n.id);
     add("行き先", outs.map((f) => `${f.label || "条件なし"} → ${ir.nodes.find((x) => x.id === f.to)?.name ?? f.to}`).join("、"));
   }
-  add("原文の根拠", n.sourceQuote ? `「${n.sourceQuote}」` : "");
+  add("原文の根拠", n.sourceQuote.trim() ? `「${n.sourceQuote}」` : "");
   d.append(head, dl);
   const uncs = ir.uncertainties.filter((u) => u.nodeId === n.id);
   if (uncs.length) {
@@ -300,7 +303,10 @@ function renderMetrics(meta: SavedResult): void {
     ["推定", ir.nodes.filter((n) => n.inferred).length],
     ["不明点", ir.uncertainties.length],
   ];
-  if (state.ext && (state.ext.externals.length || state.ext.contacts.length)) items.push(["外部の相手", state.ext.externals.length], ["やり取り", state.ext.contacts.length]);
+  // ほかの指標と同じく IR 上の件数を数える（描けなかったやり取りも含む。その分は警告に出る）
+  const nExt = ir.externals?.length ?? 0;
+  const nContacts = ir.contacts?.length ?? 0;
+  if (nExt || nContacts) items.push(["外部の相手", nExt], ["やり取り", nContacts]);
   if (meta.seconds != null) items.push(["所要", `${meta.seconds.toFixed(1)} 秒`]);
   if (meta.tier) items.push(["モデル", meta.tier]);
   if (meta.promptVersion && meta.promptVersion !== PROMPT_VERSION) {
@@ -324,17 +330,19 @@ function quoteRanges(text: string, ir: BusinessFlowIR): { a: number; b: number; 
     const i = text.indexOf(q);
     if (i >= 0) ranges.push({ a: i, b: i + q.length, id: n.id });
   }
-  // やり取り（メッセージフロー）の根拠。社内の要素の根拠と重なるときは、先に見つかった長い方を出す
+  // やり取り（メッセージフロー）の根拠。重なるときは、選んでいるものを先に、次に先に見つかった長い方を出す
   for (const [xmlId, part] of state.parts) {
     if (part.kind !== "contact") continue;
     const q = part.contact.sourceQuote.trim();
     const i = q ? text.indexOf(q) : -1;
     if (i >= 0) ranges.push({ a: i, b: i + q.length, id: PART + xmlId });
   }
+  const sel = ranges.find((r) => r.id === state.selected);
   ranges.sort((x, y) => x.a - y.a || y.b - x.b);
   const out: typeof ranges = [];
   let end = -1;
   for (const r of ranges) {
+    if (sel && r !== sel && r.a < sel.b && sel.a < r.b) continue;
     if (r.a >= end) {
       out.push(r);
       end = r.b;

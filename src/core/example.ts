@@ -41,7 +41,7 @@ export const EXAMPLE_IR: BusinessFlowIR = {
   ]
 };
 
-// S4（V-8）：上の例に、外部の相手とのやり取りを手で足したもの。3 案の描き比べに使う
+// 上の例に、外部の相手とのやり取りを手で足したもの。「例の結果を表示」に使う（S4 では 3 案の描き比べに使った）
 export const EXAMPLE_EXT_IR: BusinessFlowIR = {
   ...EXAMPLE_IR,
   externals: [

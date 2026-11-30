@@ -47,8 +47,8 @@ export type BusinessFlowIR = {
   nodes: FlowNode[];
   flows: FlowEdge[];
   uncertainties: Uncertainty[];
-  /** S4 の試行の項目。指示文 v1 の応答には無い */
+  /** 外部の相手（K-7、指示文 v2 から）。v1 の応答には無い */
   externals?: External[];
-  /** S4 の試行の項目。指示文 v1 の応答には無い */
+  /** 外部の相手とのやり取り（K-7、指示文 v2 から）。v1 の応答には無い */
   contacts?: Contact[];
 };

@@ -32,7 +32,7 @@ export function normalizeIr(raw: unknown): BusinessFlowIR {
       sourceQuote: str(u.sourceQuote),
     })),
   };
-  // S4 の試行の項目。応答に無ければ付けない（指示文 v1 の結果と同じ形のままにする）
+  // 外部の相手（指示文 v2 から）。応答に無ければ付けない（指示文 v1 の結果と同じ形のままにする）
   if (Array.isArray(r.externals)) ir.externals = recs(r.externals).map((e) => ({ id: str(e.id), name: str(e.name) }));
   if (Array.isArray(r.contacts)) {
     ir.contacts = recs(r.contacts).map((c) => ({

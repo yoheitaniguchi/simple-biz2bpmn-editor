@@ -96,8 +96,11 @@ pre.out { font-family: var(--mono); font-size: 12px; background: var(--bg); bord
 .djs-element.has-issue .djs-visual > :first-child { stroke: #b3261e !important; fill: #fde8e6 !important; }
 .djs-element.is-selected .djs-visual > :first-child { stroke: #1f5fbf !important; stroke-width: 3px !important; }
 .djs-element.is-selected.is-inferred .djs-visual > :first-child { fill: #fff3df !important; }
-/* メッセージフロー（線）には塗りを付けない */
-.djs-connection.has-issue .djs-visual > :first-child, .djs-connection.is-selected .djs-visual > :first-child { fill: none !important; }
+/* メッセージフロー（線）。.djs-visual の最初の子は矢じりの <defs> なので、線の <path> と矢じりに直接付ける */
+.djs-connection.has-issue .djs-visual > path { stroke: #b3261e !important; stroke-width: 2.5px !important; fill: none !important; }
+.djs-connection.has-issue .djs-visual defs marker * { stroke: #b3261e !important; }
+.djs-connection.is-selected .djs-visual > path { stroke: #1f5fbf !important; stroke-width: 3px !important; fill: none !important; }
+.djs-connection.is-selected .djs-visual defs marker * { stroke: #1f5fbf !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* S3：方式の比較 */
