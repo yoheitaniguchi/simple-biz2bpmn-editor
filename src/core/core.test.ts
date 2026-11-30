@@ -159,6 +159,6 @@ describe("buildPrompt", () => {
     expect(p).toContain("原文テスト $& $1");
     expect(p).not.toContain("{{SOURCE_TEXT}}");
     expect(p).toContain("sourceQuote");
-    expect(PROMPT_VERSION).toBe("1");
+    expect(PROMPT_VERSION).toBe("2");
   });
 });

@@ -4,9 +4,15 @@ import { EXAMPLE_EXT_IR, EXAMPLE_IR, SAMPLE_TEXT } from "./example";
 import { normalizeIr } from "./normalize";
 import { layout } from "./layout";
 import { toBpmnXml } from "./bpmnXml";
-import { checkExternals, contactText, EXTERNAL_STYLES, layoutWithExternals, type Box } from "./externals";
-import { buildExternalsPrompt, buildPrompt } from "./prompt";
+import { checkExternals, contactText, drawFlow, EXTERNAL_STYLES, layoutWithExternals, type Box } from "./externals";
+import { buildPrompt, PROMPT_VERSION } from "./prompt";
+import v1 from "../../docs/prompt/structuring-v1.md?raw";
+import ext1 from "../../docs/prompt/structuring-ext-v1.md?raw";
+import { parseSaved } from "./saved";
 import { xmlToIr } from "./xmlImport";
+import { validate } from "./validate";
+import v1Xml from "./fixtures/example-v1.bpmn?raw";
+import savedV1 from "./fixtures/saved-v1.json?raw";
 import type { BusinessFlowIR } from "./ir";
 
 const clone = (): BusinessFlowIR => structuredClone(EXAMPLE_EXT_IR);
@@ -217,15 +223,58 @@ describe("外部の相手（S4）：3 案の XML と配置", () => {
   });
 });
 
-describe("外部の相手（S4）：試行の指示文", () => {
-  it("v1 との違いは約束 6 と形式の 2 項目だけで、原文が入る", () => {
-    const p = buildExternalsPrompt("原文テキスト$&");
+describe("指示文 v2（K-7）", () => {
+  it("v2 は v1 に外部の相手の約束を足した版で、v1 との違いは約束 6 と形式の 2 項目だけ。原文が入る", () => {
+    expect(PROMPT_VERSION).toBe("2");
+    const p = buildPrompt("原文テキスト$&");
     expect(p).toContain("原文テキスト$&");
     expect(p).toContain("externals に入れる");
     expect(p).toContain("contacts: {");
-    const v1 = buildPrompt("x").split("\n");
-    const ext = buildExternalsPrompt("x").split("\n");
-    const diff = ext.filter((l) => !v1.includes(l));
+    const old = v1.replace("{{SOURCE_TEXT}}", "x").split("\n");
+    const diff = buildPrompt("x").split("\n").filter((l) => !old.includes(l));
     expect(diff).toHaveLength(3);
+  });
+  it("v2 は S4 の試行の ext-1 と同じ中身", () => {
+    expect(buildPrompt("x")).toBe(ext1.replace("{{SOURCE_TEXT}}", "x"));
+  });
+});
+
+describe("主の図（K-7：案③）", () => {
+  // 期待値は本採用の前（main の be3b565）の toBpmnXml で書き出して固定したもの。layout や toBpmnXml を変えても追従しない
+  const V1_XML = v1Xml;
+  it("外部の相手もやり取りも無い IR（v1 の結果）からは、本採用の前と 1 文字も変わらない XML になる", () => {
+    const r = drawFlow(EXAMPLE_IR, SAMPLE_TEXT);
+    expect(r.xml).toBe(V1_XML);
+    expect(r.parts.size).toBe(0);
+    expect(r.check.warnings).toEqual([]);
+  });
+  it("v1 で保存した結果（固定の JSON）を読み込んでも、版が残り、警告も外部の要素も増えない", () => {
+    const raw: unknown = JSON.parse(savedV1);
+    const saved = parseSaved(raw);
+    const result = saved!.result!;
+    expect(result.promptVersion).toBe("1");
+    const ir = result.ir;
+    expect("externals" in ir).toBe(false);
+    expect("contacts" in ir).toBe(false);
+    const v = validate(ir, result.sourceText);
+    expect(v.errors).toEqual([]);
+    expect(v.warnings).toEqual([]);
+    const r = drawFlow(ir, result.sourceText);
+    expect(r.xml).toBe(V1_XML);
+    expect(r.check.warnings).toEqual([]);
+  });
+  it("外部の相手を別プールとメッセージフローで描き、XML の id から相手とやり取りを引ける", async () => {
+    const r = drawFlow(EXAMPLE_EXT_IR, SAMPLE_TEXT);
+    expect((await parse(r.xml)).warnings).toEqual([]);
+    const kinds = [...r.parts.entries()].map(([id, p]) => `${id}:${p.kind === "external" ? p.external.name : p.contact.label}`);
+    expect(kinds).toEqual(["Participant_ext_1:顧客", "Participant_ext_2:配送業者", "Participant_ext_3:仕入先", "Msg_1:注文", "Msg_2:発注", "Msg_3:入荷", "Msg_4:商品の引き渡し", "Msg_5:配送完了", "Msg_6:完了連絡"]);
+    for (const id of r.parts.keys()) expect(r.xml).toContain(`id="${id}"`);
+  });
+  it("根拠の引用が無い・原文に無いやり取りは、印を付ける対象になる", () => {
+    const ir = clone();
+    ir.contacts![0].sourceQuote = "原文にない言葉";
+    ir.contacts![1].sourceQuote = "";
+    const r = drawFlow(ir, SAMPLE_TEXT);
+    expect([...r.check.issueContacts].map((c) => c.label)).toEqual(["注文", "発注"]);
   });
 });

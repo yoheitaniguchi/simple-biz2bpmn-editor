@@ -1,4 +1,4 @@
-# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S4 時点の最小版）
+# AGENTS.md — simple-biz2bpmn-editor 共通ルール（S4 後の最小版）
 
 このファイルは、このリポジトリで作業するすべての AI（Claude Code、ムー〔Muse〕、Gemini など）への共通ルールです。
 taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリの実態に合わせて作り直しています（要件資料 §15.2）。足りない項目は、試し運転の振り返り（要件資料 §15.3）で見直します。
@@ -41,7 +41,7 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 
 - AI の連携：Artifact では方式 B（ページから Claude を呼ぶ。API キーなし）。それ以外では方式 A（依頼文のコピーと JSON の受け渡し）
 - 構造化は IR 経由（K-3）。XML 直接生成は PoC の期間中は扱わない（S3 の比較の仕組みと XML 用の指示文は記録として残し、手を入れない）
-- プールは 1 つ、担当はレーン。外部の相手は別プール（中身なし）とメッセージフローで表す（K-7、案③）。分岐とのやり取り、開始イベントから送る、終了イベントで受け取る形は描かずに警告する
+- 社内のプールは 1 つ、担当はレーン。外部の相手は別プール（中身なし）とメッセージフローで表す（K-7、案③）。分岐とのやり取り、開始イベントから送る、終了イベントで受け取る形は描かずに警告する
 - `sourceQuote` は原文との部分一致で検証する。応答に `sourceText` を含めない
 - 構造化の指示文の正は `docs/prompt/`（K-11）
 - アプリは外部と通信しない。入力値は HTML として挿入しない（ESLint で禁止している）
@@ -51,9 +51,9 @@ taskmanagement_tool_poc の AGENTS.md v0.2 を踏襲し、このリポジトリ�
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て、保存する中身の形、方式の比較（S3：XML の読み込み、崩れの判定、物差しとまとめ）、外部の相手の描き方（S4：`externals.ts`）。テストを必ず付ける |
+| `src/core/` | 環境に依存しない部分：IR の型、正規化、検証、配置、BPMN XML の生成、指示文の組み立て、保存する中身の形、方式の比較（S3：XML の読み込み、崩れの判定、物差しとまとめ）、外部の相手の描き方（K-7：`externals.ts`。主の図は `drawFlow`、①②の描き方は S4 の記録として残す）。テストを必ず付ける |
 | `src/app/` | 環境ごとの差し替え口：AI の呼び出し口（`ai.ts`）、保存先（`storage*.ts`）、比較の記録の置き場所（`runlog.ts`）。選ぶのは `env.ts`（設計は `docs/design/`） |
-| `src/main.ts`、`src/benchView.ts`、`src/externalsView.ts` | 画面（`benchView.ts` は方式の比較の欄、`externalsView.ts` は外部の相手の表し方の欄） |
+| `src/main.ts`、`src/benchView.ts` | 画面（`benchView.ts` は方式の比較の欄） |
 | `docs/prompt/` | 構造化の指示文 |
 | `scripts/` | ビルド用のスクリプト（Artifact 用の 1 ファイル化） |
 
