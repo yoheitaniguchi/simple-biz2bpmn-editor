@@ -11,9 +11,13 @@ export type LayoutIssues = {
   outsideLane: number;
   /** 座標が無い要素・フローの数 */
   missing: number;
+  /** Issue #18：メッセージフローが別の要素やプールを横切る数（外部の相手を描いたときだけ） */
+  crossings?: number;
+  /** Issue #18：メッセージフローの名前が、要素・プール・ほかの名前と重なる数 */
+  labelOverlaps?: number;
 };
 
-export const issueCount = (i: LayoutIssues): number => i.overlaps + i.outsideLane + i.missing;
+export const issueCount = (i: LayoutIssues): number => i.overlaps + i.outsideLane + i.missing + (i.crossings ?? 0) + (i.labelOverlaps ?? 0);
 
 const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 const centerInside = (s: Box, l: Box): boolean => {

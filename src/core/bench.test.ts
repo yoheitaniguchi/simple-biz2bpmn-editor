@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { extractXml, xmlToIr } from "./xmlImport";
 import { checkDiagram, layoutToDiagram } from "./layoutCheck";
-import { evaluate, isRunRecord, structureOf, summarize, toMarkdown, type RunRecord } from "./bench";
+import { evaluate, externalsMatch, isRunRecord, structureOf, summarize, toMarkdown, type RunRecord } from "./bench";
 import { layout } from "./layout";
 import { buildPrompt, promptVersionOf } from "./prompt";
 import { BENCH_SAMPLES } from "./samples";
-import { EXAMPLE_IR, SAMPLE_TEXT } from "./example";
+import { EXAMPLE_IR, EXT4_IR, SAMPLE_TEXT } from "./example";
 
 const NS = 'xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"';
 const LOOP = BENCH_SAMPLES.find((s) => s.id === "loop")!;
@@ -156,7 +156,7 @@ describe("方式の比較（core/bench）", () => {
     expect(rows[1]).toMatchObject({ runs: 1, parsed: 0, passed: 0, tiersApplied: [] });
     expect(rows[2].layoutBroken).toBe(1);
     const md = toMarkdown(rows, recs);
-    expect(md).toContain("| IR 経由 | 速い | 2 | 1/2 | 1/2 | 2／1 |");
+    expect(md).toContain("| IR 経由（v1） | 速い | 2 | 1/2 | 1/2 | — | 0 | 2／1 |");
     expect(md).toContain("| XML 直接（座標つき） | 標準 | 1 | 1/1 |");
     expect(md).toContain("記録 4 件");
     expect(md).toContain("| 速い |\n");
@@ -178,8 +178,51 @@ describe("指示文（S3 の方式ごと）", () => {
     expect(d).toContain("bpmndi:BPMNShape");
     expect([promptVersionOf("ir"), promptVersionOf("xml"), promptVersionOf("xml-di")]).toEqual(["2", "xml-1", "xml-1-di"]);
   });
-  it("サンプルは 3 件で、分岐・合流・差し戻しをそれぞれ求める", () => {
-    expect(BENCH_SAMPLES.map((s) => s.id)).toEqual(["branch", "merge", "loop"]);
+  it("サンプルは 5 件（S3 の 3 件と、外部の相手が多い 2 件）で、分岐・合流・差し戻しをそれぞれ求める", () => {
+    expect(BENCH_SAMPLES.map((s) => s.id)).toEqual(["branch", "merge", "loop", "ext4", "ext-loop"]);
+    expect(BENCH_SAMPLES.filter((s) => (s.expect.externals?.length ?? 0) >= 3).length).toBe(2);
+    // 期待する相手の名前は、どれも原文に書かれている（架空のサンプルの書き損じを防ぐ）
+    for (const s of BENCH_SAMPLES) for (const name of s.expect.externals ?? []) expect(s.text).toContain(name);
     expect(BENCH_SAMPLES.some((s) => s.expect.merge) && BENCH_SAMPLES.some((s) => s.expect.loop)).toBe(true);
+  });
+});
+
+describe("外部の相手の物差し（Issue #18）", () => {
+  const EXT4 = BENCH_SAMPLES.find((x) => x.id === "ext4")!;
+  it("名前の一致は言い換えを許す。期待が空なら外部の相手を作らないときだけ一致", () => {
+    expect(externalsMatch(["顧客", "決済代行会社", "仕入先", "運送会社"], EXT4.expect.externals)).toBe(true);
+    expect(externalsMatch(["お客様（顧客）", "決済代行", "仕入先", "運送会社"], EXT4.expect.externals)).toBe(true);
+    expect(externalsMatch(["顧客", "仕入先", "運送会社"], EXT4.expect.externals)).toBe(false);
+    expect(externalsMatch([], [])).toBe(true);
+    expect(externalsMatch(["社員"], [])).toBe(false);
+    expect(externalsMatch(["顧客"], undefined)).toBeNull();
+  });
+  it("IR 経由の応答から、外部の相手・やり取り・根拠の問題・込み合いを数える", async () => {
+    const ev = await evaluate("ir", JSON.stringify(EXT4_IR), EXT4.text, EXT4.expect);
+    expect(ev.record).toMatchObject({ parsed: true, errors: [], externals: 4, contacts: 8, contactIssues: 0, externalsMet: true, expectMet: true });
+    expect(ev.record.layout).toEqual({ overlaps: 0, outsideLane: 0, missing: 0, crossings: 0, labelOverlaps: 0 });
+    expect(ev.xml).toContain("Participant_ext_4");
+    const bad = structuredClone(EXT4_IR);
+    bad.contacts![0].sourceQuote = "原文にない";
+    bad.contacts!.push({ nodeId: "has-stock", externalId: "customer", direction: "send", label: "x", sourceQuote: "在庫がない場合は" });
+    const ev2 = await evaluate("ir", JSON.stringify(bad), EXT4.text, EXT4.expect);
+    expect(ev2.record).toMatchObject({ contacts: 8, contactIssues: 2 });
+  });
+  it("外部の相手の無い応答は、S3 と同じ配置で測る（込み合いは 0）", async () => {
+    const ev = await evaluate("ir", JSON.stringify(EXAMPLE_IR), SAMPLE_TEXT, { branch: true, merge: false, loop: false, externals: [] });
+    expect(ev.record).toMatchObject({ externals: 0, contacts: 0, externalsMet: true });
+    expect(ev.record.layout).toEqual({ overlaps: 0, outsideLane: 0, missing: 0, crossings: 0, labelOverlaps: 0 });
+  });
+  it("まとめは指示文の版ごとに分け、外部の相手の欄を数える", async () => {
+    const ev = await evaluate("ir", JSON.stringify(EXT4_IR), EXT4.text, EXT4.expect);
+    const mk = (id: string, promptVersion: string): RunRecord => ({ ...ev.record, format: 1, id, at: "2026-11-30T00:00:00Z", sampleId: "ext4", method: "ir", tierRequested: "default", tierApplied: "default", seconds: 10, truncated: false, promptVersion, responseText: "" });
+    const old = { ...mk("a", "1") };
+    delete old.externalsMet;
+    delete old.externals;
+    const rows = summarize([old, mk("b", "2"), mk("c", "2")]);
+    expect(rows.map((r) => `${r.method}|${r.tier}|${r.promptVersion}`)).toEqual(["ir|default|1", "ir|default|2"]);
+    expect(rows[1]).toMatchObject({ runs: 2, externalsRuns: 2, externalsMet: 2 });
+    expect(rows[0].externalsRuns).toBe(0);
+    expect(toMarkdown(rows, [])).toContain("| IR 経由（v2） | 標準 | 2 | 2/2 | 2/2 | 2/2 | 0 |");
   });
 });

@@ -1,6 +1,6 @@
 // S3：方式の比較の画面。サンプル × 方式 × 区分 × 回数を順に実行し、記録して表にまとめる。
 // 測り方（evaluate、summarize）は src/core/bench.ts、Claude の呼び出しと記録の置き場所は差し替え口（src/app/）。
-import { evaluate, failed, isRunRecord, summarize, tierJa, toMarkdown, type Evaluation, type RunRecord } from "./core/bench";
+import { evaluate, externalsCell, failed, isRunRecord, methodLabel, summarize, tierJa, toMarkdown, type Evaluation, type RunRecord } from "./core/bench";
 import { issueCount } from "./core/layoutCheck";
 import { buildPrompt, METHOD_JA, METHODS, promptVersionOf, type Method } from "./core/prompt";
 import { BENCH_SAMPLES } from "./core/samples";
@@ -33,6 +33,10 @@ const checked = (name: string): string[] => [...document.querySelectorAll<HTMLIn
 let seq = 0;
 const newId = (): string => `${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
+/** 1 回の記録の「外部の相手」の欄（Issue #18）。S3 の記録には無いので「—」 */
+const extText = (r: RunRecord): string =>
+  r.externals == null ? "—" : `${r.externals}・やり取り ${r.contacts ?? 0}${r.contactIssues ? `（根拠の問題 ${r.contactIssues}）` : ""}${r.externalsMet === false ? "・期待と違う" : ""}`;
+
 export function setupBench(d: BenchDeps): void {
   let records: RunRecord[] = [];
   let ctl: AbortController | null = null;
@@ -51,16 +55,18 @@ export function setupBench(d: BenchDeps): void {
     } else {
       const t = el("table", undefined, "bench");
       const head = el("tr");
-      for (const h of ["方式", "区分", "回数", "検証の通過", "期待した構造", "引用不一致（件／回）", "引用なし", "図の崩れ", "所要（平均／最大）", "要素の数", "答えたモデル"]) head.append(el("th", h));
+      for (const h of ["方式", "区分", "回数", "検証の通過", "期待した構造", "外部の相手", "やり取りの根拠の問題", "引用不一致（件／回）", "引用なし", "図の崩れ", "所要（平均／最大）", "要素の数", "答えたモデル"]) head.append(el("th", h));
       t.append(head);
       for (const r of rows) {
         const tr = el("tr");
         for (const v of [
-          METHOD_JA[r.method],
+          methodLabel(r),
           tierJa(r.tier),
           String(r.runs),
           `${r.passed}/${r.runs}`,
           `${r.expectMet}/${r.runs}`,
+          externalsCell(r),
+          String(r.contactIssues),
           `${r.quoteMismatch}／${r.quoteMismatchRuns}`,
           String(r.quoteMissing),
           `${r.layoutBroken}/${r.passed}`,
@@ -77,14 +83,17 @@ export function setupBench(d: BenchDeps): void {
     list.replaceChildren();
     const t = el("table", undefined, "bench");
     const head = el("tr");
-    for (const h of ["日時", "サンプル", "方式", "区分（答え）", "所要", "結果", "引用不一致", "図の崩れ", ""]) head.append(el("th", h));
+    for (const h of ["日時", "サンプル", "方式", "区分（答え）", "所要", "結果", "外部の相手", "引用不一致", "図の崩れ", ""]) head.append(el("th", h));
     t.append(head);
     for (const r of [...records].reverse()) {
       const tr = el("tr");
       const sample = BENCH_SAMPLES.find((s) => s.id === r.sampleId);
       const result = !r.parsed ? `読めない：${r.failure}` : r.errors.length ? `エラー ${r.errors.length}` : `通過${r.expectMet ? "" : "（構造が不足）"}・警告 ${r.warnings.length}`;
-      const lay = r.layout ? `重なり ${r.layout.overlaps}・はみ出し ${r.layout.outsideLane}・座標なし ${r.layout.missing}` : "—";
-      for (const v of [new Date(r.at).toLocaleString("ja-JP"), sample?.name ?? r.sampleId, METHOD_JA[r.method], `${tierJa(r.tierRequested)}（${tierJa(r.tierApplied) || "不明"}）`, `${r.seconds.toFixed(1)} 秒`, result, String(r.quoteMismatch), lay])
+      const lay = r.layout
+        ? `重なり ${r.layout.overlaps}・はみ出し ${r.layout.outsideLane}・座標なし ${r.layout.missing}` +
+          (r.layout.crossings != null ? `・横切り ${r.layout.crossings}・名前の重なり ${r.layout.labelOverlaps ?? 0}` : "")
+        : "—";
+      for (const v of [new Date(r.at).toLocaleString("ja-JP"), sample?.name ?? r.sampleId, methodLabel(r), `${tierJa(r.tierRequested)}（${tierJa(r.tierApplied) || "不明"}）`, `${r.seconds.toFixed(1)} 秒`, result, extText(r), String(r.quoteMismatch), lay])
         tr.append(el("td", v));
       if (r.layout && issueCount(r.layout) > 0) tr.className = "warn";
       const td = el("td");
