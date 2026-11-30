@@ -8,8 +8,11 @@ import { checkExternals, contactText, drawFlow, EXTERNAL_STYLES, layoutWithExter
 import { buildPrompt, PROMPT_VERSION } from "./prompt";
 import v1 from "../../docs/prompt/structuring-v1.md?raw";
 import ext1 from "../../docs/prompt/structuring-ext-v1.md?raw";
-import { parseSaved, toSaved } from "./saved";
+import { parseSaved } from "./saved";
 import { xmlToIr } from "./xmlImport";
+import { validate } from "./validate";
+import v1Xml from "./fixtures/example-v1.bpmn?raw";
+import savedV1 from "./fixtures/saved-v1.json?raw";
 import type { BusinessFlowIR } from "./ir";
 
 const clone = (): BusinessFlowIR => structuredClone(EXAMPLE_EXT_IR);
@@ -237,18 +240,27 @@ describe("指示文 v2（K-7）", () => {
 });
 
 describe("主の図（K-7：案③）", () => {
-  it("外部の相手もやり取りも無い IR（v1 の結果）からは、今までと 1 文字も変わらない XML になる", () => {
+  // 期待値は本採用の前（main の be3b565）の toBpmnXml で書き出して固定したもの。layout や toBpmnXml を変えても追従しない
+  const V1_XML = v1Xml;
+  it("外部の相手もやり取りも無い IR（v1 の結果）からは、本採用の前と 1 文字も変わらない XML になる", () => {
     const r = drawFlow(EXAMPLE_IR, SAMPLE_TEXT);
-    expect(r.xml).toBe(toBpmnXml(EXAMPLE_IR, layout(EXAMPLE_IR)).xml);
+    expect(r.xml).toBe(V1_XML);
     expect(r.parts.size).toBe(0);
     expect(r.check.warnings).toEqual([]);
   });
-  it("v1 で保存した結果を読み込んでも、警告も外部の要素も増えない", () => {
-    const saved = parseSaved(JSON.parse(JSON.stringify(toSaved(SAMPLE_TEXT, { ir: EXAMPLE_IR, sourceText: SAMPLE_TEXT, label: "", tier: "", seconds: null, promptVersion: "1" }, "2026-11-29T00:00:00Z"))));
-    const ir = saved!.result!.ir;
+  it("v1 で保存した結果（固定の JSON）を読み込んでも、版が残り、警告も外部の要素も増えない", () => {
+    const raw: unknown = JSON.parse(savedV1);
+    const saved = parseSaved(raw);
+    const result = saved!.result!;
+    expect(result.promptVersion).toBe("1");
+    const ir = result.ir;
     expect("externals" in ir).toBe(false);
-    const r = drawFlow(ir, SAMPLE_TEXT);
-    expect(r.xml).toBe(toBpmnXml(EXAMPLE_IR, layout(EXAMPLE_IR)).xml);
+    expect("contacts" in ir).toBe(false);
+    const v = validate(ir, result.sourceText);
+    expect(v.errors).toEqual([]);
+    expect(v.warnings).toEqual([]);
+    const r = drawFlow(ir, result.sourceText);
+    expect(r.xml).toBe(V1_XML);
     expect(r.check.warnings).toEqual([]);
   });
   it("外部の相手を別プールとメッセージフローで描き、XML の id から相手とやり取りを引ける", async () => {
