@@ -94,17 +94,17 @@
 </div>
 <section id="bench" class="panel bench-panel" aria-labelledby="h-bench" hidden>
   <h2 id="h-bench">方式の比較（S3）</h2>
-  <p class="note">架空のサンプルを、選んだ方式と区分で決まった回数ずつ構造化し、検証・引用の照合・図の崩れを記録します。Claude の利用枠を使います（36 回でおよそ 10〜20 分）。実行の前後に、claude.ai の利用枠の画面を見て記録してください。</p>
+  <p class="note">架空のサンプルを、選んだ方式と区分で決まった回数ずつ構造化し、検証・引用の照合・図の崩れを記録します。Claude の利用枠を使います（15 回でおよそ 5〜10 分）。XML 直接は S3 の記録として残しているだけで、PoC では使いません（K-3）。実行の前後に、claude.ai の利用枠の画面を見て記録してください。</p>
   <div class="row"><span class="meta">サンプル</span><span id="b-samples" class="row"></span></div>
   <div class="row">
     <span class="meta">方式</span>
     <label><input type="checkbox" name="b-method" value="ir" checked /> IR 経由</label>
-    <label><input type="checkbox" name="b-method" value="xml" checked /> XML 直接（座標なし）</label>
+    <label><input type="checkbox" name="b-method" value="xml" /> XML 直接（座標なし）</label>
     <label><input type="checkbox" name="b-method" value="xml-di" /> XML 直接（座標つき）</label>
   </div>
   <div class="row">
     <span class="meta">区分</span>
-    <label><input type="checkbox" name="b-tier" value="quick" checked /> 速い</label>
+    <label><input type="checkbox" name="b-tier" value="quick" /> 速い</label>
     <label><input type="checkbox" name="b-tier" value="default" checked /> 標準</label>
     <label><input type="checkbox" name="b-tier" value="complex" /> 高性能</label>
     <label class="meta" for="b-reps">回数</label>

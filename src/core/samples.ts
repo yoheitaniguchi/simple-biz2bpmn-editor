@@ -1,5 +1,6 @@
 // S3 の比較に使う架空のサンプル（K-8：架空の業務文章だけを使う）。
 // それぞれ、分岐・合流・差し戻しのどれかを必ず含む。expect は「その構造が図に出たか」を見るための目安。
+// Issue #18 で、外部の相手が多いサンプル 2 件と、外部の相手の期待（externals）を足した。
 
 export type Expectation = {
   /** 分岐（xorGateway）が 1 つ以上ある */
@@ -8,7 +9,16 @@ export type Expectation = {
   merge: boolean;
   /** 戻りのフロー（差し戻し）がある */
   loop: boolean;
+  /**
+   * 取り出してほしい外部の相手の名前（K-7、Issue #18）。省略時は数えない。
+   * 名前は言い換えを許すため、どちらかがもう一方を含めば一致とみなす。空の配列なら「外部の相手を作らない」ことを期待する
+   */
+  externals?: string[];
 };
+
+/** 外部の相手 4 つのサンプルの原文。手で作った IR（`example.ts` の EXT4_IR）のテストにも使う */
+export const EXT4_TEXT =
+  "顧客から注文がウェブで届くと、受注担当が決済代行会社へ与信の確認を依頼し、結果の連絡を受ける。受注担当が在庫を確認し、在庫がない場合は購買担当が仕入先へ発注し、仕入先から商品が届いたら倉庫担当へ渡す。在庫がある場合も届いた場合も、倉庫担当が梱包して運送会社へ集荷を依頼する。運送会社から配達完了の連絡が届いたら、受注担当が顧客へお礼のメールを送る。";
 
 export type BenchSample = { id: string; name: string; text: string; expect: Expectation };
 
@@ -18,20 +28,33 @@ export const BENCH_SAMPLES: BenchSample[] = [
     name: "分岐あり（問い合わせ対応）",
     text:
       "お客様から問い合わせのメールが届くと、受付担当が内容を確認する。料金に関する質問であれば、受付担当がその場で回答して対応を終える。製品の不具合に関する問い合わせであれば、受付担当が技術担当へ引き継ぎ、技術担当が原因を調べてお客様へ回答する。",
-    expect: { branch: true, merge: false, loop: false },
+    expect: { branch: true, merge: false, loop: false, externals: ["お客様"] },
   },
   {
     id: "merge",
     name: "合流あり（備品の購入）",
     text:
       "社員が備品の購入申請を出す。金額が 3 万円以上の場合は部長が承認し、3 万円未満の場合は課長が承認する。どちらの場合も、承認されたら総務担当が発注する。備品が届いたら、総務担当が申請した社員へ受け取りの連絡をする。",
-    expect: { branch: true, merge: true, loop: false },
+    expect: { branch: true, merge: true, loop: false, externals: [] },
   },
   {
     id: "loop",
     name: "差し戻しあり（経費の精算）",
     text:
       "社員が経費の精算書を提出すると、経理担当が領収書と金額を確認する。不備がある場合、経理担当は精算書を社員へ差し戻し、社員が修正して再提出する。不備がない場合、経理担当が支払いの手続きをして、社員へ振込の予定日を知らせる。",
-    expect: { branch: true, merge: false, loop: true },
+    expect: { branch: true, merge: false, loop: true, externals: [] },
+  },
+  {
+    id: "ext4",
+    name: "外部の相手 4 つ（通信販売の受注）",
+    text: EXT4_TEXT,
+    expect: { branch: true, merge: true, loop: false, externals: ["顧客", "決済代行会社", "仕入先", "運送会社"] },
+  },
+  {
+    id: "ext-loop",
+    name: "外部の相手と差し戻し（修理の受付）",
+    text:
+      "顧客から修理の依頼が届くと、受付担当が見積もりを作って顧客へ送る。顧客から承諾の返事が来たら、修理担当が修理する。部品が足りない場合は、修理担当がメーカーへ部品を注文し、部品が届いてから修理を続ける。修理が終わったら、検査担当が動作を確かめ、不具合があれば修理担当へ戻す。問題がなければ、受付担当が配送業者へ返送を依頼し、顧客へ請求書を送る。",
+    expect: { branch: true, merge: true, loop: true, externals: ["顧客", "メーカー", "配送業者"] },
   },
 ];
