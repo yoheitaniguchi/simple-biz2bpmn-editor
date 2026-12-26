@@ -35,7 +35,7 @@ const waypoints = (pts: Point[]): string => pts.map(([x, y]) => `<di:waypoint x=
 
 /**
  * ext を渡すと、S4 の案に合わせて外部の相手を描き足す（社内の流れの XML は変えない）。
- * 描き足す要素の id は Note_n・Assoc_n（①）、ExtLane_n・Ext_n・Assoc_n（②）、Participant_ext_n・Msg_n（③）
+ * 描き足す要素の id は Note_n・Assoc_n（①）、ExtLane_n・Ext_n・Assoc_n（②）、Participant_ext_n・Msg_n・MsgDef_（要素の id）（③）
  */
 export function toBpmnXml(ir: BusinessFlowIR, lay: Layout, ext?: ExternalLayout): { xml: string; ids: Map<string, string> } {
   const X = xmlIds(ir);
@@ -80,7 +80,7 @@ export function toBpmnXml(ir: BusinessFlowIR, lay: Layout, ext?: ExternalLayout)
     for (const f of ir.flows) if (f.to === n.id) L.push(`      <bpmn:incoming>${X.get(`f:${f.id}`)}</bpmn:incoming>`);
     for (const f of ir.flows) if (f.from === n.id) L.push(`      <bpmn:outgoing>${X.get(`f:${f.id}`)}</bpmn:outgoing>`);
     // 外部の相手から受け取って始まる・外部の相手へ送って終わるイベントは、メッセージイベントにする（封筒の印。Issue #18）。BPMN の並びでは incoming・outgoing の後
-    if (msgEvents.has(n.id)) L.push(`      <bpmn:messageEventDefinition id="${X.get(`n:${n.id}`)}_msg" />`);
+    if (msgEvents.has(n.id)) L.push(`      <bpmn:messageEventDefinition id="MsgDef_${X.get(`n:${n.id}`)}" />`);
     L.push(`    </bpmn:${tag}>`);
   }
   for (const f of ir.flows) {

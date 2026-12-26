@@ -101,7 +101,9 @@ const met = (s: RunRecord["structure"], e: Expectation): boolean => (!e.branch |
 export function externalsMatch(names: string[], expected: string[] | undefined): boolean | null {
   if (!expected) return null;
   if (!expected.length) return names.length === 0;
-  return expected.every((e) => names.some((n) => n.includes(e) || e.includes(n)));
+  // 空の名前はどの期待にも含まれてしまうので、照合から外す
+  const valid = names.map((n) => n.trim()).filter(Boolean);
+  return expected.every((e) => valid.some((n) => n.includes(e) || e.includes(n)));
 }
 
 export async function evaluate(method: Method, responseText: string, sourceText: string, expect: Expectation): Promise<Evaluation> {
@@ -165,7 +167,8 @@ export async function evaluate(method: Method, responseText: string, sourceText:
         ? {
             externals: ext.externals.length,
             contacts: ext.contacts.length,
-            contactIssues: ext.issueContacts.size + (ir.contacts?.length ?? 0) - ext.contacts.length,
+            // 描けず、根拠の引用にも問題があるやり取りは、1 件と数える
+            contactIssues: (ir.contacts ?? []).filter((c) => ext.issueContacts.has(c) || !ext.contacts.includes(c)).length,
             externalsMet: externalsMatch(ext.externals.map((e) => e.name), expect.externals),
           }
         : {}),

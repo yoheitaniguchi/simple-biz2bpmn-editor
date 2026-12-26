@@ -196,6 +196,11 @@ describe("外部の相手の物差し（Issue #18）", () => {
     expect(externalsMatch([], [])).toBe(true);
     expect(externalsMatch(["社員"], [])).toBe(false);
     expect(externalsMatch(["顧客"], undefined)).toBeNull();
+    // 名前の無い外部の相手は、どの期待とも一致させない（作ったことには数える）
+    expect(externalsMatch(["", " "], EXT4.expect.externals)).toBe(false);
+    expect(externalsMatch(["", "決済代行会社", "仕入先", "運送会社"], EXT4.expect.externals)).toBe(false);
+    expect(externalsMatch(["", "顧客", "決済代行会社", "仕入先", "運送会社"], EXT4.expect.externals)).toBe(true);
+    expect(externalsMatch([""], [])).toBe(false);
   });
   it("IR 経由の応答から、外部の相手・やり取り・根拠の問題・込み合いを数える", async () => {
     const ev = await evaluate("ir", JSON.stringify(EXT4_IR), EXT4.text, EXT4.expect);
@@ -207,6 +212,11 @@ describe("外部の相手の物差し（Issue #18）", () => {
     bad.contacts!.push({ nodeId: "has-stock", externalId: "customer", direction: "send", label: "x", sourceQuote: "在庫がない場合は" });
     const ev2 = await evaluate("ir", JSON.stringify(bad), EXT4.text, EXT4.expect);
     expect(ev2.record).toMatchObject({ contacts: 8, contactIssues: 2 });
+    // 描けず（分岐とのやり取り）、根拠の引用にも問題がある 1 件は、二重に数えない
+    const both = structuredClone(EXT4_IR);
+    both.contacts!.push({ nodeId: "has-stock", externalId: "customer", direction: "send", label: "在庫の案内", sourceQuote: "原文に無い引用" });
+    const ev3 = await evaluate("ir", JSON.stringify(both), EXT4.text, EXT4.expect);
+    expect(ev3.record).toMatchObject({ contacts: 8, contactIssues: 1 });
   });
   it("外部の相手の無い応答は、S3 と同じ配置で測る（込み合いは 0）", async () => {
     const ev = await evaluate("ir", JSON.stringify(EXAMPLE_IR), SAMPLE_TEXT, { branch: true, merge: false, loop: false, externals: [] });

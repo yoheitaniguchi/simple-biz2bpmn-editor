@@ -283,12 +283,12 @@ describe("主の図（K-7：案③）", () => {
 describe("配置の詰め（Issue #18）", () => {
   it("外部の相手から受け取って始まる開始・外部の相手へ送って終わる終了は、メッセージイベントにする", async () => {
     const r = drawFlow(EXAMPLE_EXT_IR, SAMPLE_TEXT);
-    expect(r.xml).toMatch(/<bpmn:startEvent id="Node_start"[^]*?<bpmn:messageEventDefinition id="Node_start_msg" \/>[^]*?<\/bpmn:startEvent>/);
-    expect(r.xml).not.toContain("Node_end_msg");
+    expect(r.xml).toMatch(/<bpmn:startEvent id="Node_start"[^]*?<bpmn:messageEventDefinition id="MsgDef_Node_start" \/>[^]*?<\/bpmn:startEvent>/);
+    expect(r.xml).not.toContain("MsgDef_Node_end");
     const ir = clone();
     ir.contacts!.push({ nodeId: "end", externalId: "customer", direction: "send", label: "完了", sourceQuote: "顧客へ完了連絡をする" });
     const r2 = drawFlow(ir, SAMPLE_TEXT);
-    expect(r2.xml).toContain('<bpmn:messageEventDefinition id="Node_end_msg" />');
+    expect(r2.xml).toContain('<bpmn:messageEventDefinition id="MsgDef_Node_end" />');
     expect((await parse(r2.xml)).warnings).toEqual([]);
     // 外部の相手が無ければ、メッセージイベントにしない（v1 の結果の XML は変わらない）
     expect(drawFlow(EXAMPLE_IR, SAMPLE_TEXT).xml).not.toContain("messageEventDefinition");

@@ -307,7 +307,7 @@ function placeLabels(links: ExtLink[], lay: Layout, pools: ExtPool[]): void {
 export type ExternalLayoutIssues = {
   /** メッセージフローが、やり取りする要素以外の要素や、相手以外のプールを横切る数 */
   crossings: number;
-  /** メッセージフローの名前が、要素・プール・ほかの名前と重なる数 */
+  /** メッセージフローの名前が、要素・プール・ほかの名前・ほかの線（縦の区間）と重なる数 */
   labelOverlaps: number;
 };
 

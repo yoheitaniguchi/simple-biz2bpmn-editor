@@ -13,7 +13,7 @@ export type LayoutIssues = {
   missing: number;
   /** Issue #18：メッセージフローが別の要素やプールを横切る数（外部の相手を描いたときだけ） */
   crossings?: number;
-  /** Issue #18：メッセージフローの名前が、要素・プール・ほかの名前と重なる数 */
+  /** Issue #18：メッセージフローの名前が、要素・プール・ほかの名前・ほかの線（縦の区間）と重なる数 */
   labelOverlaps?: number;
 };
 
