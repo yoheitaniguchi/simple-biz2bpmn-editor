@@ -54,10 +54,16 @@
       <h2 id="h-fig">BPMN 図</h2>
       <div class="row">
         <button id="fit">全体を表示</button>
+        <div class="zoom" role="group" aria-label="図の拡大・縮小">
+          <button id="zoomOut" aria-label="縮小" title="縮小" aria-disabled="true">−</button>
+          <span id="zoomLevel" role="status" aria-label="今の倍率">—</span>
+          <button id="zoomIn" aria-label="拡大" title="拡大" aria-disabled="true">＋</button>
+        </div>
         <button id="dlXml">BPMN を保存</button>
       </div>
     </div>
     <div id="canvas"></div>
+    <p class="note hint">マウスの操作：Ctrl（Mac は ⌘ も可）＋ホイールで拡大・縮小、ドラッグかホイールで移動</p>
     <div class="legend">
       <span><i class="sw inf"></i>推定で補った（原文に明記なし）</span>
       <span><i class="sw iss"></i>根拠の引用が原文に見つからない</span>

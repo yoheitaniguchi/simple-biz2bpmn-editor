@@ -18,7 +18,8 @@ import { createEnvironment } from "./app/env";
 import { serialWriter, type StateStore } from "./app/storage";
 import { setupBench } from "./benchView";
 import { tierJa } from "./core/bench";
-type Canvas = { zoom(v: string, c?: string): void; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
+import { nextZoom, zoomText, type ZoomDirection } from "./core/zoom";
+type Canvas = { zoom(): number; zoom(v: string | number, c?: string): number; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
 type ElementRegistry = { get(id: string): unknown };
 type EventBus = { on(ev: string, fn: (e: { element?: { businessObject?: { id?: string } } }) => void): void };
 
@@ -42,7 +43,9 @@ const state: {
   ext: ExternalCheck | null;
   /** 図に描き足した外部の要素。キーは XML の id */
   parts: Map<string, ExternalPart>;
-} = { ir: null, sourceText: "", check: null, xml: "", ids: null, selected: null, outTab: "chk", result: null, ext: null, parts: new Map() };
+  /** 図を描けているか（拡大・縮小を使えるか） */
+  drawn: boolean;
+} = { ir: null, sourceText: "", check: null, xml: "", ids: null, selected: null, outTab: "chk", result: null, ext: null, parts: new Map(), drawn: false };
 
 // 選択の id：社内の要素は IR のノード id、外部のプールとメッセージフローは「@」＋ XML の id（IR の id は英小文字・数字・ハイフンなので重ならない）
 const PART = "@";
@@ -63,7 +66,29 @@ function getViewer(): NavigatedViewer {
     const hit = xmlId && state.ids ? [...state.ids.entries()].find(([k, v]) => v === xmlId && k.startsWith("n:")) : undefined;
     select(hit ? hit[0].slice(2) : null);
   });
+  // ボタン・ホイール・「全体を表示」のどれで変わっても、ここで表示を合わせる
+  viewer.get<EventBus>("eventBus").on("canvas.viewbox.changed", renderZoom);
   return viewer;
+}
+
+/** 図が描けているときの今の倍率。図がないときは null */
+const currentZoom = (): number | null => (viewer && state.drawn ? viewer.get<Canvas>("canvas").zoom() : null);
+
+function renderZoom(): void {
+  const z = currentZoom();
+  const text = z === null ? "—" : zoomText(z);
+  // 図を動かしただけのときに、読み上げが繰り返されないようにする
+  if ($("zoomLevel").textContent !== text) $("zoomLevel").textContent = text;
+  // disabled にすると、押し続けて端に着いたときにキーボードの位置が失われるので、aria-disabled で示す
+  $("zoomIn").setAttribute("aria-disabled", String(z === null || nextZoom(z, "in") === null));
+  $("zoomOut").setAttribute("aria-disabled", String(z === null || nextZoom(z, "out") === null));
+}
+
+/** 枠の中央を基準に、1 段だけ拡大・縮小する */
+function stepZoom(direction: ZoomDirection): void {
+  const z = currentZoom();
+  const next = z === null ? null : nextZoom(z, direction);
+  if (next !== null) viewer?.get<Canvas>("canvas").zoom(next);
 }
 
 function setStatus(msg: string, kind?: "ok" | "bad"): void {
@@ -92,6 +117,7 @@ async function render(result: SavedResult, viewXml?: string): Promise<void> {
   state.ids = null;
   state.ext = null;
   state.parts = new Map();
+  state.drawn = false;
   // 外部の相手の検証は配置に依らないので、社内の流れにエラーがあっても行い、警告を検証結果に並べる（K-7）
   if (!viewXml) {
     state.ext = checkExternals(ir, sourceText);
@@ -111,15 +137,18 @@ async function render(result: SavedResult, viewXml?: string): Promise<void> {
     try {
       const v = getViewer();
       await v.importXML(state.xml);
+      state.drawn = true;
       v.get<Canvas>("canvas").zoom("fit-viewport", "auto");
       refreshMarkers();
     } catch (e) {
+      state.drawn = false;
       viewer?.clear();
       check.errors.push("図を描けませんでした：" + (e instanceof Error ? e.message : String(e)));
     }
   } else {
     viewer?.clear();
   }
+  renderZoom();
   renderMetrics(result);
   renderUnc();
   renderCheck();
@@ -502,6 +531,8 @@ function start(): void {
   $("fit").addEventListener("click", () => {
     if (viewer && state.xml) viewer.get<Canvas>("canvas").zoom("fit-viewport", "auto");
   });
+  $("zoomIn").addEventListener("click", () => stepZoom("in"));
+  $("zoomOut").addEventListener("click", () => stepZoom("out"));
   $("dlXml").addEventListener("click", () => {
     void (async () => {
       if (!state.xml) {
