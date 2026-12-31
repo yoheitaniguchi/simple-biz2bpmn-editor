@@ -538,7 +538,7 @@ function start(): void {
     });
   }
   $("fit").addEventListener("click", () => {
-    if (viewer && state.xml) viewer.get<Canvas>("canvas").zoom("fit-viewport", "auto");
+    if (viewer && state.drawn) viewer.get<Canvas>("canvas").zoom("fit-viewport", "auto");
   });
   $("zoomIn").addEventListener("click", () => stepZoom("in"));
   $("zoomOut").addEventListener("click", () => stepZoom("out"));
