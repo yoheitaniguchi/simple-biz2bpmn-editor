@@ -496,6 +496,16 @@ async function copy(text: string, okMsg: string): Promise<void> {
 }
 
 // ---------- 起動 ----------
+/**
+ * 見出しへ移る（Issue #32）。頁内リンク（#…）は Artifact の枠の中で別の移動になりうるので使わない。
+ * フォーカスも見出しへ移し、続けて Tab を押すとその欄の中へ進めるようにする。上に残るメニューの分は CSS の scroll-padding-top で空ける
+ */
+function jumpTo(headingId: string): void {
+  const h = $(headingId);
+  h.focus({ preventScroll: true });
+  h.scrollIntoView({ block: "start" });
+}
+
 function start(): void {
   $("version").textContent = `版 ${__COMMIT__}（${__BUILD_TARGET__}）・指示文 v${PROMPT_VERSION}`;
   sourceBox().value = SAMPLE_TEXT;
@@ -504,6 +514,7 @@ function start(): void {
     updateCount();
     persistSoon();
   });
+  for (const b of document.querySelectorAll<HTMLElement>("[data-jump]")) b.addEventListener("click", () => jumpTo(b.dataset.jump ?? ""));
   $("tab-edit").addEventListener("click", () => setSrcTab(false));
   $("tab-link").addEventListener("click", () => setSrcTab(true));
   $("run").addEventListener("click", () => void runClaude());
