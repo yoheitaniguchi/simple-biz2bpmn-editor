@@ -34,6 +34,8 @@
   --canvas: #f4f5f7; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* 上に残るメニュー（.jump）の分を空けて止める。メニューで移ったときも、Tab で移ったときも、行き先が下に隠れない */
+html { --jump-h: 46px; scroll-padding-top: calc(var(--jump-h) + 24px); }
 body {
   background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.6;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -44,6 +46,14 @@ header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; m
 h1 { font-size: 20px; margin: 0; font-weight: 700; text-wrap: balance; }
 .sub { color: var(--muted); font-size: 13px; }
 h2 { font-size: 13px; font-weight: 700; margin: 0; letter-spacing: .04em; color: var(--muted); }
+/* 各欄へ飛ぶメニュー（Issue #32）。折り返さず、入りきらなければメニューの中だけで横に送る。
+   幅を取るスクロールバーが出る環境では、その分だけ高さを伸ばし、ボタンが切れないようにする（伸びた分は scroll-padding-top の余白に収まる） */
+.jump { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 6px; min-height: var(--jump-h); padding-block: 4px; margin-bottom: 8px; overflow: auto hidden; scrollbar-width: thin; background: var(--bg); border-bottom: 1px solid var(--line); }
+.jump button { flex: none; white-space: nowrap; }
+.jump button:focus-visible { outline-offset: -2px; }
+@media (max-width: 480px) { .jump { gap: 4px; } .jump button { font-size: 12px; padding: 8px 4px; } }
+/* 横に並ぶ幅では画面がほとんど動かないので、移った先の見出しを枠で示す */
+h2[tabindex]:focus { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
 .grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr) minmax(240px, 1fr); gap: 12px; align-items: start; }
 @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .center { grid-column: 1 / -1; order: -1; } }
 @media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
@@ -58,7 +68,8 @@ button:focus-visible, select:focus-visible, textarea:focus-visible, .q:focus-vis
 .status { font-size: 13px; color: var(--muted); min-height: 1.6em; }
 .status.bad { color: var(--bad); }
 .status.ok { color: var(--ok); }
-#canvas { height: 460px; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+/* isolation：図の中の重なり順（ロゴなど）を図の中に閉じ込め、メニューの上に出ないようにする */
+#canvas { isolation: isolate; height: 460px; background: var(--canvas); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 @media (max-width: 700px) { #canvas { height: 340px; } }
 /* 図の拡大・縮小。狭い画面でも 3 つを離さず、倍率の桁が変わってもボタンの位置を動かさない */
 .zoom { display: flex; align-items: center; gap: 4px; }

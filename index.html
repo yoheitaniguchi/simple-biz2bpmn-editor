@@ -12,10 +12,17 @@
   <span class="sub">技術検証用。文章から Claude が中間表現を作り、アプリが検証して BPMN 図にします。顧客や仕入先など社外の相手は、別のプールとメッセージフロー（点線の矢印）で描きます。入力例は架空の業務です。</span>
 </header>
 
+<nav class="jump" aria-label="画面の各欄へ移る">
+  <button data-jump="h-src">業務の文章</button>
+  <button data-jump="h-fig">BPMN 図</button>
+  <button data-jump="h-det">選択中の要素</button>
+  <button data-jump="h-unc">不明点・確認事項</button>
+</nav>
+
 <div class="grid">
   <section class="panel" aria-labelledby="h-src">
     <div class="row" style="justify-content: space-between">
-      <h2 id="h-src">業務の文章</h2>
+      <h2 id="h-src" tabindex="-1">業務の文章</h2>
       <div class="tabs" role="tablist">
         <button id="tab-edit" role="tab" aria-selected="true">編集</button>
         <button id="tab-link" role="tab" aria-selected="false">根拠を見る</button>
@@ -51,7 +58,7 @@
 
   <section class="panel center" aria-labelledby="h-fig">
     <div class="row" style="justify-content: space-between">
-      <h2 id="h-fig">BPMN 図</h2>
+      <h2 id="h-fig" tabindex="-1">BPMN 図</h2>
       <div class="row">
         <button id="fit">全体を表示</button>
         <div class="zoom" role="group" aria-label="図の拡大・縮小">
@@ -75,14 +82,14 @@
   </section>
 
   <section class="panel" aria-labelledby="h-det">
-    <h2 id="h-det">選択中の要素</h2>
+    <h2 id="h-det" tabindex="-1">選択中の要素</h2>
     <div id="detail"><p class="empty">図の要素か、原文の黄色い箇所を選ぶと、説明と根拠が出ます。</p></div>
   </section>
 </div>
 
 <div class="bottom">
   <section class="panel" aria-labelledby="h-unc">
-    <h2 id="h-unc">不明点・確認事項</h2>
+    <h2 id="h-unc" tabindex="-1">不明点・確認事項</h2>
     <ul id="uncCounts" class="metrics" aria-label="種類ごとの件数"></ul>
     <ul id="unc" class="list"></ul>
   </section>
