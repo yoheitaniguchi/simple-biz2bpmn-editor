@@ -234,7 +234,7 @@ function renderDetail(): void {
   }
   const head = el("div", "row");
   head.append(el("strong", undefined, n.name || n.id), chip(KIND_JA[n.kind] ?? n.kind, "kind"));
-  if (n.inferred) head.append(chip("推定", "inf"));
+  if (n.inferred) head.append(chip("推定の要素", "inf"));
   if (state.check.issueNodes.has(n.id)) head.append(chip("根拠を確認", "err"));
   const dl = el("dl");
   const add = (k: string, v: string): void => {
