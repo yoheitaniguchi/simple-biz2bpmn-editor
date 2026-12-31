@@ -46,8 +46,9 @@ header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; m
 h1 { font-size: 20px; margin: 0; font-weight: 700; text-wrap: balance; }
 .sub { color: var(--muted); font-size: 13px; }
 h2 { font-size: 13px; font-weight: 700; margin: 0; letter-spacing: .04em; color: var(--muted); }
-/* 各欄へ飛ぶメニュー（Issue #32）。高さを変えないよう折り返さず、入りきらなければメニューの中だけで横に送る */
-.jump { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 6px; height: var(--jump-h); margin-bottom: 8px; overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--line); }
+/* 各欄へ飛ぶメニュー（Issue #32）。折り返さず、入りきらなければメニューの中だけで横に送る。
+   幅を取るスクロールバーが出る環境では、その分だけ高さを伸ばし、ボタンが切れないようにする（伸びた分は scroll-padding-top の余白に収まる） */
+.jump { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 6px; min-height: var(--jump-h); padding-block: 4px; margin-bottom: 8px; overflow: auto hidden; scrollbar-width: thin; background: var(--bg); border-bottom: 1px solid var(--line); }
 .jump button { flex: none; white-space: nowrap; }
 .jump button:focus-visible { outline-offset: -2px; }
 @media (max-width: 480px) { .jump { gap: 4px; } .jump button { font-size: 12px; padding: 8px 4px; } }
