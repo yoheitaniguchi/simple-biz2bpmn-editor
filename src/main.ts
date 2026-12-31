@@ -5,7 +5,7 @@ import "bpmn-js/dist/assets/diagram-js.css";
 import "bpmn-js/dist/assets/bpmn-js.css";
 import "./app/styles.css";
 import NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
-import type { BusinessFlowIR } from "./core/ir";
+import type { BusinessFlowIR, Uncertainty } from "./core/ir";
 import { extractJson } from "./core/extractJson";
 import { normalizeIr } from "./core/normalize";
 import { validate, type ValidationResult } from "./core/validate";
@@ -18,6 +18,7 @@ import { createEnvironment } from "./app/env";
 import { serialWriter, type StateStore } from "./app/storage";
 import { setupBench } from "./benchView";
 import { tierJa } from "./core/bench";
+import { countUncertainties, uncertaintyLabel } from "./core/uncertainty";
 import { nextZoom, zoomText, type ZoomDirection } from "./core/zoom";
 type Canvas = { zoom(): number; zoom(v: string | number, c?: string): number; addMarker(id: string, m: string): void; removeMarker(id: string, m: string): void };
 type ElementRegistry = { get(id: string): unknown };
@@ -192,7 +193,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 const chip = (text: string, cls: string): HTMLSpanElement => el("span", "chip " + cls, text);
 const KIND_JA: Record<string, string> = { start: "開始", end: "終了", task: "タスク", xorGateway: "分岐（XOR）" };
-const UNC_JA: Record<string, string> = { missing: "記述なし", ambiguous: "曖昧", inferred: "推定", contradiction: "矛盾", "missing-link": "つながりなし" };
+/** 確認事項のタグ。一覧と「この要素の確認事項」で同じものを出す */
+const uncChip = (u: Uncertainty): HTMLSpanElement => chip(uncertaintyLabel(u.kind), u.kind === "contradiction" ? "err" : "inf");
 const EMPTY_DETAIL = "図の要素か、原文の黄色い箇所を選ぶと、説明と根拠が出ます。";
 
 /** 外部のプールかメッセージフローを選んだときの詳細 */
@@ -232,7 +234,7 @@ function renderDetail(): void {
   }
   const head = el("div", "row");
   head.append(el("strong", undefined, n.name || n.id), chip(KIND_JA[n.kind] ?? n.kind, "kind"));
-  if (n.inferred) head.append(chip("推定", "inf"));
+  if (n.inferred) head.append(chip("推定の要素", "inf"));
   if (state.check.issueNodes.has(n.id)) head.append(chip("根拠を確認", "err"));
   const dl = el("dl");
   const add = (k: string, v: string): void => {
@@ -253,7 +255,7 @@ function renderDetail(): void {
     const ul = el("ul", "list");
     for (const u of uncs) {
       const li = el("li");
-      li.append(el("div", "qtext", u.question));
+      li.append(uncChip(u), el("div", "qtext", u.question));
       ul.append(li);
     }
     d.append(el("p", "meta", `この要素の確認事項 ${uncs.length} 件`), ul);
@@ -264,6 +266,13 @@ function renderUnc(): void {
   const ul = $("unc");
   ul.replaceChildren();
   const ir = state.ir;
+  $("uncCounts").replaceChildren(
+    ...(ir ? countUncertainties(ir.uncertainties) : []).map(({ label, count }) => {
+      const li = el("li", undefined, label + " ");
+      li.append(el("b", undefined, String(count)));
+      return li;
+    }),
+  );
   if (!ir || !ir.uncertainties.length) {
     ul.append(el("li", "empty", "不明点はありません。"));
     return;
@@ -271,7 +280,7 @@ function renderUnc(): void {
   for (const u of ir.uncertainties) {
     const li = el("li");
     const top = el("div", "row");
-    top.append(chip(UNC_JA[u.kind] ?? (u.kind || "不明"), u.kind === "contradiction" ? "err" : "inf"));
+    top.append(uncChip(u));
     const node = ir.nodes.find((n) => n.id === u.nodeId);
     if (node) {
       const b = el("button", undefined, node.name);
@@ -329,7 +338,7 @@ function renderMetrics(meta: SavedResult): void {
     ["担当", ir.actors.length],
     ["要素", ir.nodes.length],
     ["フロー", ir.flows.length],
-    ["推定", ir.nodes.filter((n) => n.inferred).length],
+    ["推定の要素", ir.nodes.filter((n) => n.inferred).length],
     ["不明点", ir.uncertainties.length],
   ];
   // ほかの指標と同じく IR 上の件数を数える（描けなかったやり取りも含む。その分は警告に出る）
@@ -529,7 +538,7 @@ function start(): void {
     });
   }
   $("fit").addEventListener("click", () => {
-    if (viewer && state.xml) viewer.get<Canvas>("canvas").zoom("fit-viewport", "auto");
+    if (viewer && state.drawn) viewer.get<Canvas>("canvas").zoom("fit-viewport", "auto");
   });
   $("zoomIn").addEventListener("click", () => stepZoom("in"));
   $("zoomOut").addEventListener("click", () => stepZoom("out"));
